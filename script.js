@@ -10878,7 +10878,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.58';
+const NEXUS_CURRENT_VERSION = 'v24.59';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -21895,6 +21895,102 @@ var NxMath = (function () {
     return { verify: verify, compile: compile, roots: roots, fmt: fmt, parseSet: parseSet, splitRel: splitRel };
 })();
 window.NxMath = NxMath;
+// ════════════════════════════════════════════════════════════════════
+// v24.59 — NxWord: a CALCULATOR for the money/growth word problems the AI
+// slipped on in the accuracy lab (decay 137.3 vs 136.0; compound interest
+// $6,347.67 vs $6,348.67 — and NEXUS's check never noticed, because the exact
+// check only knew bare equations). NxWord reads the QUESTION itself — no AI —
+// and, only when every number is unambiguous, builds the textbook formula:
+//   compound interest  A = P(1 + r/n)^(nt)      continuous  A = Pe^(rt)
+//   simple interest    A = P(1 + rt)            interest only → A − P
+//   % growth / decay   A = P(1 ± r)^t           half-life   A = P(½)^(t/h)
+// Anything it isn't sure about → null (the check simply doesn't run).
+var NxWord = (function () {
+    var UNITS = { second: 'second', sec: 'second', minute: 'minute', min: 'minute', hour: 'hour', hr: 'hour', day: 'day', week: 'week', month: 'month', year: 'year', yr: 'year', decade: 'decade', century: 'century' };
+    var ADJ = { annual: 'year', annually: 'year', yearly: 'year', monthly: 'month', weekly: 'week', daily: 'day', hourly: 'hour' };
+    function unitOf(w) { w = String(w || '').toLowerCase().replace(/s$/, ''); return UNITS[w] || ADJ[w] || null; }
+    function num(s) { return parseFloat(String(s).replace(/[$,\s]/g, '')); }
+    function roundOf(t) {
+        var m = /(\d+)\s*decimal places?/i.exec(t); if (m) return +m[1];
+        m = /nearest\s+(whole(?: number)?|dollar|integer|unit|one|tenths?|cent|penny|hundredths?|thousandths?)/i.exec(t);
+        if (!m) return null;
+        var w = m[1].toLowerCase();
+        return /whole|dollar|integer|unit|one/.test(w) ? 0 : /tenth/.test(w) ? 1 : /thousandth/.test(w) ? 3 : 2;
+    }
+    // all numbers in the text with what follows them (unit / %)
+    function numbers(t) {
+        var out = [], re = /(\$\s*)?(\d[\d,]*(?:\.\d+)?|\.\d+)\s*(%|percent\b|-?\s*[a-z]+)?/gi, m;
+        while ((m = re.exec(t))) out.push({ v: num(m[2]), dollar: !!m[1], pct: !!m[3] && /^(%|percent)/i.test(m[3]), word: (m[3] || '').replace(/^-?\s*/, '').toLowerCase(), at: m.index, raw: m[0] });
+        return out;
+    }
+    function f(x) { return String(+(+x).toPrecision(12)); }
+    function parse(text) {
+        var t = String(text || '').replace(/\s+/g, ' ').trim();
+        if (t.length < 20 || t.length > 700) return null;
+        // asking for the time, the rate, or the starting amount → not ours (needs logs / solving)
+        if (/how long|how many (years|months|days|minutes|hours|weeks)|\bwhen will\b|what (interest )?rate|what (was|is) the (initial|original|starting)|how much (should|must|would) (be )?(invested|deposited)|doubl|tripl|triple/i.test(t)) return null;
+        // recurring deposits / payments / loans with payments → annuity, not ours
+        if (/(each|every|per) (month|year|week)\b[^.]*\b(deposit|payment|contribut|add)|(deposit|payment|contribut)\w*[^.]*(each|every|per) (month|year|week)|monthly payment|annuity|amortiz/i.test(t)) return null;
+        var round = roundOf(t), N = numbers(t), interestOnly = /how much interest|interest (earned|paid|accrued)|amount of interest|total interest/i.test(t);
+        var pcts = N.filter(function (n) { return n.pct; });
+        var halfLife = /half[- ]?life/i.test(t);
+        if (halfLife ? pcts.length !== 0 : pcts.length !== 1) return null;
+        var r = halfLife ? 0 : pcts[0].v / 100;
+        var res = null;
+        // ── interest ──
+        if (/\binterest\b|\binvest|\bdeposit|\bsavings|\baccount\b|\bloan\b|\bborrow/i.test(t) && /compound|simple interest/i.test(t)) {
+            var money = N.filter(function (n) { return n.dollar; });
+            if (money.length !== 1) return null;
+            var P = money[0].v;
+            var times = N.filter(function (n) { return !n.dollar && !n.pct && /^(years?|yrs?|months?)\b/.test(n.word); });
+            if (times.length !== 1) return null;
+            var tYears = /^month/.test(times[0].word) ? times[0].v / 12 : times[0].v;
+            if (/simple interest/i.test(t) && !/compound/i.test(t)) {
+                res = { problem: f(P) + '*(1+' + f(r) + '*' + f(tYears) + ')', shown: 'A = P(1 + rt) = ' + P + '(1 + ' + f(r) + '·' + f(tYears) + ')' };
+            } else {
+                var n = /continuous/i.test(t) ? 'c' : /semi-?annual|twice a year|every six months/i.test(t) ? 2 : /quarter/i.test(t) ? 4 : /compounded monthly|monthly compound|compounded each month|compounded every month/i.test(t) ? 12 : /compounded weekly|weekly compound/i.test(t) ? 52 : /compounded daily|daily compound/i.test(t) ? 365 : /compounded (annually|yearly)|annual compound|compounded once a year|compounded each year|compounded every year/i.test(t) ? 1 : null;
+                if (n == null) return null;
+                if (n === 'c') res = { problem: f(P) + '*2.718281828459045^(' + f(r) + '*' + f(tYears) + ')', shown: 'A = Pe^(rt) = ' + P + '·e^(' + f(r) + '·' + f(tYears) + ')' };
+                else res = { problem: f(P) + '*(1+' + f(r) + '/' + n + ')^(' + n + '*' + f(tYears) + ')', shown: 'A = P(1 + r/n)^(nt) = ' + P + '(1 + ' + f(r) + '/' + n + ')^(' + n + '·' + f(tYears) + ')' };
+            }
+            if (interestOnly) { res.problem = res.problem + '-' + f(P); res.shown += ' − ' + P; }
+            res.kindLabel = 'interest';
+        }
+        // ── half-life ──
+        else if (/half[- ]?life/i.test(t)) {
+            var hm = /half[- ]?life (?:of |is |equal to )?(?:about |approximately )?(\d[\d,]*(?:\.\d+)?)\s*([a-z]+)/i.exec(t);
+            if (!hm) return null;
+            var h = num(hm[1]), hu = unitOf(hm[2]); if (!hu) return null;
+            var rest = N.filter(function (x) { return !x.pct && (x.at < hm.index || x.at >= hm.index + hm[0].length); });
+            var tq = rest.filter(function (x) { return unitOf(x.word) === hu; });
+            var init = rest.filter(function (x) { return unitOf(x.word) !== hu && !x.pct; });
+            if (tq.length !== 1 || init.length !== 1) return null;
+            res = { problem: f(init[0].v) + '*0.5^(' + f(tq[0].v) + '/' + f(h) + ')', shown: 'A = P(½)^(t/h) = ' + init[0].v + '·(½)^(' + tq[0].v + '/' + h + ')', kindLabel: 'half-life' };
+        }
+        // ── % growth / decay per period ──
+        else {
+            var down = /decay|decreas|depreciat|declin|\blos(es|ing)\b|drops?\b|shrink|reduc/i.test(t), up = /grow|increas|appreciat|gains?\b|rises?\b/i.test(t);
+            if (down === up) return null;
+            if (/compound|interest/i.test(t)) return null;
+            var pm = /\b(?:per|each|every|a|an)\s+([a-z]+)/i.exec(t.slice(pcts[0].at + pcts[0].raw.length, pcts[0].at + pcts[0].raw.length + 30));
+            var unit = pm ? unitOf(pm[1]) : null;
+            if (!unit) { var am = /\b(annual|annually|yearly|monthly|weekly|daily|hourly)\b/i.exec(t); unit = am ? unitOf(am[1]) : null; }
+            if (!unit) return null;
+            var others = N.filter(function (x) { return !x.pct; });
+            var tq2 = others.filter(function (x) { return unitOf(x.word) === unit; });
+            var init2 = others.filter(function (x) { return unitOf(x.word) == null && !/^(st|nd|rd|th)$/.test(x.word); });
+            if (tq2.length !== 1 || init2.length !== 1) return null;
+            if (!/after|\bin \d|at the end of|will (it|there|the|be)|remain|be worth|value|left|how many|how much|what (is|will)/i.test(t)) return null;
+            var base = down ? (1 - r) : (1 + r);
+            res = { problem: f(init2[0].v) + '*' + f(base) + '^' + f(tq2[0].v), shown: 'A = P(1 ' + (down ? '−' : '+') + ' r)^t = ' + init2[0].v + '(' + f(base) + ')^' + tq2[0].v, kindLabel: down ? 'decay' : 'growth' };
+        }
+        if (!res) return null;
+        res.round = round;
+        return res;
+    }
+    return { parse: parse };
+})();
+window.NxWord = NxWord;
 // HTML for the little "checked" strip under an answer
 function _nxMathCheckHtml(r, corrected) {
     if (!r || r.ok === null || r.skip) return '';
@@ -22866,7 +22962,7 @@ window._nxMathImageGraphCheck = _nxMathImageGraphCheck;
 // extraction call pulls out the problem + the tutor's FINAL answer, then NxMath
 // verifies it. Passing → a green "checked" strip. Failing → an amber strip with
 // the verified answer and the substitution proof, so a wrong answer never stands.
-const NEXUS_MATHEXTRACT_PROMPT = 'You read a math tutor\'s answer and extract what can be checked by a calculator. Return ONLY JSON: {"math": null} unless the student asked to solve ONE equation or inequality in ONE variable, or to evaluate a pure arithmetic expression. Otherwise {"math": {"kind":"equation|inequality|expression", "problem":"the ORIGINAL problem in plain math text, e.g. |5x+6|+6=2x (use ^ for powers, |..| or abs(), sqrt())", "variable":"x", "solutions":["each FINAL solution the TUTOR gave, exactly as the tutor states it — [] if the tutor said no solution"], "solutionSet":"inequalities: the tutor\'s final answer in interval notation; or All real numbers", "value":"expressions: the tutor\'s final value"}}. Copy the TUTOR\'S final answer even if you think it is wrong — do not fix it.';
+const NEXUS_MATHEXTRACT_PROMPT = 'You read a math tutor\'s answer and extract what can be checked by a calculator. Return ONLY JSON: {"math": null} unless the student asked to solve ONE equation or inequality in ONE variable, or to evaluate a pure arithmetic expression. Otherwise {"math": {"kind":"equation|inequality|expression", "problem":"the ORIGINAL problem in plain math text, e.g. |5x+6|+6=2x (use ^ for powers, |..| or abs(), sqrt())", "variable":"x", "solutions":["each FINAL solution the TUTOR gave, exactly as the tutor states it — [] if the tutor said no solution"], "solutionSet":"inequalities: the tutor\'s final answer in interval notation; or All real numbers", "value":"expressions: the tutor\'s final value"}}. Copy the TUTOR\'S final answer even if you think it is wrong — do not fix it. WORD PROBLEMS (v24.59): if the student asked a word problem whose final answer is ONE number (money, growth/decay, interest, measurements…), return {"math": {"kind":"expression", "problem":"ONE arithmetic expression using only the numbers from the problem (+ - * / ^ and parentheses, no variables, no words) that computes the answer", "value":"the TUTOR\'S final number exactly as stated", "round": how many decimal places the question asks for (0 for nearest whole/dollar, 1 tenth, 2 cent/hundredth; null if not said)}}. Build the expression from the PROBLEM, not from the tutor\'s steps.';
 async function _nxMathTabCheck(output, problemText, answerHtml) {
     try {
         if (!output || typeof NxMath === 'undefined') return;
@@ -22881,12 +22977,34 @@ async function _nxMathTabCheck(output, problemText, answerHtml) {
         var d = await res.json();
         var spec = JSON.parse((d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '{}').math;
         if (!spec || typeof spec !== 'object') return;
-        var r = NxMath.verify(spec);
+        var isExpr = String(spec.kind || '').toLowerCase() === 'expression';
+        var wordy = (String(problemText || '').match(/[a-z]{3,}/gi) || []).length >= 6;   // a sentence, not "2^10 / 4"
+        var w = (wordy && typeof NxWord !== 'undefined') ? NxWord.parse(problemText) : null;
+        var r;
+        if (w && isExpr && spec.value != null) {
+            // v24.59 — growth/decay/interest: the formula NxWord built from the QUESTION
+            // (no AI) checks the tutor's number. TWO-SOURCE RULE: we only call the tutor
+            // wrong when the extractor's own setup lands on the same value as NxWord.
+            var rnd = w.round != null ? w.round : spec.round;
+            r = NxMath.verify({ kind: 'expression', problem: w.problem, value: spec.value, round: rnd });
+            if (!r || r.skip || r.ok === null) return;
+            if (r.ok === false) {
+                var rA = spec.problem ? NxMath.verify({ kind: 'expression', problem: spec.problem, value: String(r.exact || r.truth), round: rnd }) : null;
+                if (!rA || rA.ok !== true) return;   // the two setups disagree → stay quiet rather than guess
+            }
+            r.problem = w.shown; r.wordKind = w.kindLabel;
+        } else {
+            r = NxMath.verify(spec);
+            // A word problem the calculator can't set up itself: the extractor's expression is
+            // only ONE reading of the words, so it may confirm (green) but never overrule.
+            if (r && r.ok === false && isExpr && wordy) return;
+        }
         if (!r || r.skip || r.ok === null || !output.isConnected) return;
         var old = output.querySelector(':scope > .nx-mathcheck'); if (old) old.remove();
         var html = _nxMathCheckHtml(r, false);
         if (r.ok === false) html = html.replace('⚠️ NEXUS double-check', '⚠️ NEXUS\'s calculator disagrees with this answer — use the verified result below');
-        output.insertAdjacentHTML('beforeend', html);
+        // A wrong answer gets the warning at the TOP, where the student reads first.
+        output.insertAdjacentHTML(r.ok === false ? 'afterbegin' : 'beforeend', html);
         if (typeof trackFeature === 'function') trackFeature(r.ok ? 'math_check_pass' : 'math_check_fail');
     } catch (_) {}
 }
@@ -26326,6 +26444,17 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // AUTO-UPDATING UPDATES TAB
 // ============================================
 const UPDATE_LOG = [
+    {
+        version: 'v24.59',
+        date: 'November 28, 2026',
+        tag: 'CALCULATOR CHECKS WORD PROBLEMS',
+        tagColor: '#00b894',
+        changes: [
+            'WORD PROBLEMS GET THE CALCULATOR CHECK TOO — Compound interest, simple interest, growth and decay ("decays 16.8% per minute"), depreciation and half-life problems are now worked out by NEXUS\'s own calculator, straight from the numbers in your question. Before, only plain equations were checked. In testing, the AI answered 137.3 g for a decay problem whose real answer is 136.0 g, and nothing noticed.',
+            'A WRONG ANSWER GETS FLAGGED AT THE TOP — If the calculator disagrees with the AI, the warning and the correct answer now show at the TOP of the answer, where you\'ll see them first, not at the bottom.',
+            'NO GUESSING — NEXUS only calls an answer wrong when two separate ways of setting up the problem agree on the right number. If it isn\'t sure how to set it up, it stays quiet.',
+        ]
+    },
     {
         version: 'v24.58',
         date: 'November 28, 2026',

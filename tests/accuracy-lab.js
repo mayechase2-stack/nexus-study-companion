@@ -152,7 +152,7 @@
             }
             case 'fn': {
                 const sayNot = /does\s*n[o']t|is not a function|not a function/i.test(t);
-                if (want.isFunction) return { pass: !sayNot && /\bdoes\b|is a function/i.test(t), why: 'expects "does represent a function"' };
+                if (want.isFunction) return { pass: !sayNot && /\bdoes\b|is a function|represents a function|^\s*yes\b/i.test(t), why: 'expects "does represent a function"' };
                 if (!sayNot) return { pass: false, why: 'expects "does not"' };
                 const ex = extra && extra.ai && window._lvExampleOf ? window._lvExampleOf(extra.ai) : null;
                 if (!ex) return { pass: !want.needExample, why: want.needExample ? 'no example given' : 'does not ✓ (no example asked)' };
@@ -198,9 +198,9 @@
         x.strokeStyle = '#9ca3af'; x.strokeRect(425, y + 65, 420, 40); x.fillStyle = '#2563eb'; x.fillRect(870, y + 65, 160, 40); x.fillStyle = '#fff'; x.font = '18px Arial'; x.fillText('Submit Answer', 888, y + 92);
         return c;
     }
-    function loadImg(src) { return new Promise(function (res, rej) { const i = new Image(); i.onload = function () { res(i); }; i.onerror = rej; i.src = src; }); }
+    function loadImg(src) { return new Promise(function (res, rej) { const i = new Image(); if (Lab.base) i.crossOrigin = 'anonymous'; i.onload = function () { res(i); }; i.onerror = rej; i.src = src; }); }
     async function shotScreen(cs) {
-        const im = await loadImg('/_lvtest/' + cs.file + '?v=' + Date.now());
+        const im = await loadImg((Lab.base || '') + '/_lvtest/' + cs.file + '?v=' + Date.now());
         const W = im.naturalWidth, H = im.naturalHeight, cr = cs.crop || [0, 0, 1, 1];
         const sx = Math.round(cr[0] * W), sy = Math.round(cr[1] * H), sw = Math.round((cr[2] - cr[0]) * W), sh = Math.round((cr[3] - cr[1]) * H);
         const c = document.createElement('canvas'); c.width = sw; c.height = sh; c.getContext('2d').drawImage(im, sx, sy, sw, sh, 0, 0, sw, sh);
@@ -240,19 +240,34 @@
         inp.value = cs.q.replace(/\s{2,}/g, ' ').replace(/\n/g, '; ');
         out.innerHTML = ''; const t0 = Date.now();
         try { await processMathInput(); } catch (e) { return { error: e.message }; }
-        let txt = '';
+        // Two answer layouts: the long one ("✅ Final Answer" box) and the short one
+        // (bold answer first, then a few bullet steps). Done = Final Answer seen, or
+        // the output has stopped changing for ~3 s with nothing still streaming.
+        let txt = '', last = '', still = 0;
         for (let i = 0; i < 240 && !Lab.stop; i++) {
             txt = out.innerText || '';
-            if (/Final Answer/i.test(txt) && !out.querySelector('.streaming-math, .streaming-cursor')) break;
+            const streaming = !!out.querySelector('.streaming-math, .streaming-cursor');
+            if (/Final Answer/i.test(txt) && !streaming) break;
             if (/^Error:/m.test(txt)) break;
+            still = (txt && txt === last && !streaming) ? still + 1 : 0; last = txt;
+            if (still >= 6 && txt.length > 15) break;
             await sleep(500);
         }
         await sleep(2500);   // the exact-math check strip lands after the text
         txt = out.innerText || '';
-        const idx = txt.search(/Final Answer/i), fin = idx >= 0 ? txt.slice(idx + 12, idx + 600) : txt.slice(-500);
+        const idx = txt.search(/Final Answer/i);
+        const lead = out.querySelector('p strong, p b');
+        const fin = idx >= 0 ? txt.slice(idx + 12, idx + 600) : (lead && lead.innerText.trim() ? lead.innerText : txt.slice(0, 400));   // short layout: grade the bold answer only (the steps mention other numbers)
         const corrected = /NEXUS corrected|failed the exact check/i.test(txt);
+        // v24.59 — the calculator strip: green "Checked by NEXUS", or amber "calculator
+        // disagrees" + "Verified solution: X". A wrong answer that NEXUS flags with the
+        // RIGHT verified value counts as CAUGHT (the student is told the true answer).
+        const strip = out.querySelector('.nx-mathcheck'), stripTxt = strip ? strip.innerText : '';
+        const flagged = /calculator disagrees/i.test(stripTxt), checked = /Checked by NEXUS/i.test(stripTxt);
+        const vm = /Verified solution:\s*(.+)/i.exec(stripTxt), verified = vm ? vm[1].trim() : '';
         const g = grade(cs.want, fin);
-        return { pass: g.pass, why: g.why, answer: fin.replace(/\s+/g, ' ').slice(0, 160), checks: { corrected: corrected }, ms: Date.now() - t0 };
+        const caught = !g.pass && flagged && verified ? grade(cs.want, verified).pass : false;
+        return { pass: g.pass, caught: caught, why: g.why + (caught ? ' · CAUGHT by calculator: ' + verified : ''), answer: fin.replace(/\s+/g, ' ').slice(0, 160), checks: { corrected: corrected, flagged: flagged, checked: checked, verified: verified }, ms: Date.now() - t0 };
     }
 
     // keep test runs out of the student's history / XP / streaks
@@ -263,7 +278,7 @@
 
     const Lab = window.NxLab = { results: [], MATH: MATH, FACTS: FACTS, grade: grade, norm: norm, claims: claims };
     Lab.run = async function (opt) {
-        opt = opt || {}; const suites = opt.suites || ['LV-REAL', 'LV-MATH', 'LV-FACTS', 'MATHLAB'];
+        opt = opt || {}; if (!opt._inBakeoff) Lab.stop = false; const suites = opt.suites || ['LV-REAL', 'LV-MATH', 'LV-FACTS', 'MATHLAB'];
         const only = opt.only ? new Set(opt.only) : null, repeat = opt.repeat || 1;
         const restore = quiet(); Lab.results = []; Lab.running = true; Lab.started = Date.now();
         // v24.58 — model bake-off: opt.model forces one real model for every AI call
@@ -274,7 +289,7 @@
         Lab.model = opt.model || 'default';
         try {
             let real = [];
-            if (suites.indexOf('LV-REAL') >= 0) { try { real = await (await fetch('/_lvtest/pack/cases.json?' + Date.now())).json(); } catch (_) { console.warn('[NxLab] no private screenshot pack (that is fine on the live site)'); } }
+            if (suites.indexOf('LV-REAL') >= 0) { try { real = await (await fetch((Lab.base || '') + '/_lvtest/pack/cases.json?' + Date.now())).json(); } catch (_) { console.warn('[NxLab] no private screenshot pack (that is fine on the live site)'); } }
             const jobs = [];
             real.forEach(cs => jobs.push({ suite: 'LV-REAL', cs: cs }));
             if (suites.indexOf('LV-MATH') >= 0) MATH.forEach(cs => jobs.push({ suite: 'LV-MATH', cs: cs }));
@@ -297,7 +312,7 @@
                 await sleep(opt.gap || 600);
             }
         } finally {
-            restore(); Lab.running = false; Lab.stop = false;
+            restore(); Lab.running = false;
             if (prevModel) localStorage.setItem('nx_model_override', prevModel); else localStorage.removeItem('nx_model_override');
             if (prevEffort) localStorage.setItem('nx_reasoning_effort', prevEffort); else localStorage.removeItem('nx_reasoning_effort');
         }
@@ -306,10 +321,10 @@
     // Run the same suites once per model and compare.
     //   await NxLab.bakeoff(['gpt-4o', 'gpt-6-luna', 'gpt-6.1-terra'], { suites: ['LV-REAL'] })
     Lab.bakeoff = async function (models, opt) {
-        opt = opt || {}; Lab.board = Lab.board || {};
+        opt = opt || {}; Lab.board = Lab.board || {}; Lab.stop = false;
         for (const m of models) {
             if (Lab.stop) break;
-            await Lab.run(Object.assign({}, opt, { model: m }));
+            await Lab.run(Object.assign({}, opt, { model: m, _inBakeoff: true }));
             const ms = Lab.results.map(r => r.ms || 0).filter(Boolean);
             Lab.board[m] = { summary: Lab.summary(), failures: Lab.failures(), answeredBy: Array.from(new Set(Lab.results.map(r => r.model))), avgSec: ms.length ? Math.round(ms.reduce((a, b) => a + b, 0) / ms.length / 100) / 10 : null, results: Lab.results.slice() };
             try { localStorage.setItem('nxlab_board', JSON.stringify(Lab.board)); } catch (_) {}
@@ -319,7 +334,7 @@
     };
     Lab.summary = function () {
         const by = {};
-        Lab.results.forEach(function (r) { const s = by[r.suite] = by[r.suite] || { pass: 0, fail: 0, error: 0 }; if (r.error) s.error++; else if (r.pass) s.pass++; else s.fail++; });
+        Lab.results.forEach(function (r) { const s = by[r.suite] = by[r.suite] || { pass: 0, caught: 0, fail: 0, error: 0 }; if (r.error) s.error++; else if (r.pass) s.pass++; else if (r.caught) s.caught++; else s.fail++; });
         Object.keys(by).forEach(function (k) { const s = by[k]; s.pct = Math.round(100 * s.pass / Math.max(1, s.pass + s.fail + s.error)); });
         return by;
     };
