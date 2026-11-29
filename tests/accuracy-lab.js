@@ -90,7 +90,7 @@
     const strip = (s) => String(s == null ? '' : s).replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
     const SUP = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-' };
     function norm(s) {
-        return strip(s).replace(/[−–—]/g, '-').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+/g, function (m) { return '^' + m.split('').map(c => SUP[c]).join(''); })
+        return strip(s).replace(/[−–—]/g, '-').replace(/\(\s*(\d+)\s+(\d+)\s*\)/g, '($1/$2)')   // stacked fraction "( 3 4 )" → (3/4).replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+/g, function (m) { return '^' + m.split('').map(c => SUP[c]).join(''); })
             .replace(/×|·/g, '*').replace(/\$/g, '').replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\s+/g, ' ').trim();
     }
     // numbers in reading order; "a/b" fractions and "1 7/12" mixed numbers are one number
@@ -108,7 +108,7 @@
     function claims(s) {
         const t = norm(s), out = [], re = /\b[a-z]\s*(?:=|≈)\s*(-?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?)/gi; let m;
         while ((m = re.exec(t))) out.push(nums(m[1])[0]);
-        const orRe = /\b(?:or|and)\s+(-?\d+(?:\.\d+)?(?:\s*\/\s*\d+)?)/gi;   // "x = 5 or −2"
+        const orRe = /(?:\bor|\band|,)\s*(-?\d+(?:\.\d+)?(?:\s*\/\s*\d+)?)/gi;   // "x = 5 or −2", "x = 1, −5/2"
         if (out.length) { while ((m = orRe.exec(t))) { const v = nums(m[1])[0]; if (isFinite(v) && !out.some(o => near(o, v))) out.push(v); } return out.filter(isFinite); }
         return nums(t);
     }

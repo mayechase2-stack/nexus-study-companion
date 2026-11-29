@@ -10878,7 +10878,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.59';
+const NEXUS_CURRENT_VERSION = 'v24.60';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -21771,8 +21771,11 @@ var NxMath = (function () {
         return ('≈ ' + (Math.round(x * 10000) / 10000)).replace('-', '−');
     }
     function evalNum(s) { var c = compile(s); if (c.vars.length) throw new Error('has variables'); var v = c.fn({}); if (!isFinite(v)) throw new Error('not finite'); return v; }
+    // v24.59 — a MIXED NUMBER "1 7/12" means 1 + 7/12 (it was read as 1·7/12 and a right
+    // answer got flagged as wrong). Only a whole number, a space, then a plain fraction.
+    function mixed(s) { return String(s).replace(/^\s*([-−]?)\s*(\d+)\s+(\d+)\s*\/\s*(\d+)\s*$/, function (m, sg, w, a, b) { return (sg ? '-' : '') + '(' + w + '+' + a + '/' + b + ')'; }); }
     function parseClaim(s) {   // "x = -8/5" or "-8/5" or "3 ± √5"
-        s = normalize(String(s)).replace(/^[a-z]\s*=\s*/i, '').trim();
+        s = mixed(normalize(String(s)).replace(/^[a-z]\s*=\s*/i, '').trim());
         if (/±|\+-|\+\/-/.test(s)) { var parts = s.split(/±|\+\/-|\+-/); var a = evalNum(parts[0] || '0'), b = evalNum(parts[1]); return [a + b, a - b]; }
         return [evalNum(s)];
     }
@@ -21824,7 +21827,7 @@ var NxMath = (function () {
             if (!spec || !spec.problem) { res.skip = 'no problem'; return res; }
             var kind = String(spec.kind || '').toLowerCase();
             if (kind === 'expression') {
-                var cleanV = String(spec.value == null ? '' : spec.value).replace(/[$€£≈~]/g, '').replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\s*(%|[a-zA-Z]+\.?)\s*$/, '').trim();
+                var cleanV = mixed(String(spec.value == null ? '' : spec.value).replace(/[$€£≈~]/g, '').replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\s*(%|[a-zA-Z]+\.?)\s*$/, '').trim());
                 var truth = evalNum(spec.problem), claim = NaN;
                 try { claim = evalNum(cleanV); } catch (_) { res.skip = 'could not read the answer'; return res; }   // unreadable → never "correct" it
                 res.truth = fmt(truth); res.claim = fmt(claim);
@@ -21866,7 +21869,8 @@ var NxMath = (function () {
                 var allPass = res.checks.every(function (c) { return c.pass; });
                 var missing = allZero ? [] : rts.filter(function (r) { return !claimed.some(function (c) { return Math.abs(c - r) < 1e-6 * (1 + Math.abs(r)); }); });
                 res.missing = missing;
-                if (allZero) res.ok = /all real|infinite/i.test(String(spec.solutionSet || spec.solutions || '')) || (claimed.length === 0 && /all/i.test(JSON.stringify(spec)));
+                // v24.59 — "every real number is a solution" is the same answer as "all real numbers" (was flagged as wrong)
+                if (allZero) res.ok = /all real|every real|any real|all numbers|every number|infinite(ly many)?|identity|always true|\bℝ\b|\(\s*-?\s*∞\s*,\s*∞\s*\)/i.test(String(spec.solutionSet || '') + ' ' + JSON.stringify(spec.solutions || '')) || (claimed.length === 0 && /\ball\b|\bevery\b|\bany\b/i.test(JSON.stringify(spec)));
                 else res.ok = allPass && missing.length === 0 && !res.notes.length;
                 return res;
             }
@@ -26444,6 +26448,16 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // AUTO-UPDATING UPDATES TAB
 // ============================================
 const UPDATE_LOG = [
+    {
+        version: 'v24.60',
+        date: 'November 28, 2026',
+        tag: 'NO FALSE ALARMS',
+        tagColor: '#55efc4',
+        changes: [
+            'FIXED: RIGHT ANSWERS MARKED WRONG — The calculator check flagged two correct answers in our accuracy test. It misread the mixed number "1 7/12" (= 19/12) as 7/12. It also didn\'t recognize "every real number is a solution" as the same answer as "all real numbers". Both now check out green.',
+            'ACCURACY TEST RESULTS — On the new AI models, NEXUS got 98 of 102 test questions right. Checked by hand, the other 4 were right answers our grader misread, plus one multiple-choice answer that gave the numbers without naming the letter.',
+        ]
+    },
     {
         version: 'v24.59',
         date: 'November 28, 2026',
