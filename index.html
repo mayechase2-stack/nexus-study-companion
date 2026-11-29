@@ -37,7 +37,7 @@
     <meta name="apple-mobile-web-app-title" content="NEXUS">
     <link rel="manifest" href="manifest.json">
     <title>NEXUS &mdash; AI Tutor &amp; Study Companion (Grade 9 through College)</title>
-    <link rel="stylesheet" href="style.css?v=20261128v344">
+    <link rel="stylesheet" href="style.css?v=20261129v345">
     <!-- v17.0 — accessibility pass: keyboard focus rings + reduced-motion support -->
     <style>
         :focus-visible { outline: 2px solid var(--accent, #00CEC9) !important; outline-offset: 2px; border-radius: 4px; }
@@ -2599,121 +2599,64 @@
 
             <!-- English View -->
             <div id="view-english" class="view">
-                <header style="background:linear-gradient(135deg,rgba(108,92,231,0.1),rgba(162,155,254,0.05));padding:24px;border-radius:12px;margin-bottom:20px;border:1px solid rgba(108,92,231,0.3);">
-                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-                        <div style="display:flex;align-items:center;gap:12px;">
-                            <div style="font-size:2.5rem;">✍️</div>
-                            <div>
-                                <h1 style="margin:0;background:linear-gradient(135deg,#a29bfe,#6c5ce7);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">English Aid</h1>
-                                <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.95rem;">Writing tools, library, speed typing &amp; dictionary</p>
-                                <button class="nexus-mode-badge" data-mode-badge="1" onclick="cycleDifficultyMode()" title="Study mode — click to switch between Casual and Tutor" style="margin-top:8px;"></button>
-                            </div>
+                <!-- v24.61 — English Aid rebuilt: compact header, one nav, Writing Studio first -->
+                <header class="nxe-header">
+                    <div class="nxe-header-main">
+                        <div class="nxe-logo">✍️</div>
+                        <div>
+                            <h1>English Aid</h1>
+                            <p>Write, fix, grade and understand anything you read or write.</p>
                         </div>
-                        <button onclick="openUniversalTutor({subject:'English',topic:'',question:''})" style="background:linear-gradient(135deg,rgba(108,92,231,0.25),rgba(162,155,254,0.15));border:1px solid rgba(108,92,231,0.4);border-radius:10px;color:#a29bfe;padding:9px 16px;font-size:0.85rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:7px;">🎓 Ask Tutor</button>
+                    </div>
+                    <div class="nxe-header-actions">
+                        <button type="button" onclick="openUniversalTutor({subject:'English',topic:'',question:''})"><i class="ph ph-chalkboard-teacher"></i> Ask Tutor</button>
+                        <button type="button" onclick="openQuickStudyQuiz('English')"><i class="ph ph-magic-wand"></i> Quiz me</button>
+                        <button type="button" onclick="openFlashcards('ai')"><i class="ph ph-cards"></i> Flashcards</button>
                     </div>
                 </header>
 
-                <!-- Quick Study Tools bar -->
-                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;">
-                    <button onclick="openEssayGrader()" style="background:linear-gradient(135deg,rgba(46,211,205,0.18),rgba(108,92,231,0.1));border:1px solid rgba(46,211,205,0.4);border-radius:10px;color:#7fe9e4;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-exam"></i> Grade my essay <span style="font-size:0.6rem;font-weight:700;color:#2ed3cd;background:rgba(46,211,205,0.16);border-radius:20px;padding:1px 6px;">NEW</span></button>
-                    <button onclick="openQuickStudyQuiz('English')" style="background:linear-gradient(135deg,rgba(108,92,231,0.18),rgba(162,155,254,0.1));border:1px solid rgba(108,92,231,0.3);border-radius:10px;color:#a29bfe;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-magic-wand"></i> Quiz Yourself</button>
-                    <button onclick="openFlashcards('ai')" style="background:linear-gradient(135deg,rgba(108,92,231,0.18),rgba(162,155,254,0.1));border:1px solid rgba(108,92,231,0.3);border-radius:10px;color:#a29bfe;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-cards"></i> Flashcards</button>
-                    <button onclick="switchTab('home');" style="background:linear-gradient(135deg,rgba(108,92,231,0.18),rgba(162,155,254,0.1));border:1px solid rgba(108,92,231,0.3);border-radius:10px;color:#a29bfe;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-chart-bar"></i> Study History</button>
+                <!-- English sections -->
+                <div class="english-tabs nxe-nav" role="tablist">
+                    <button class="eng-tab-btn active" onclick="switchEngTab('writing')"><i class="ph ph-pencil-line"></i> <span>Writing Studio</span></button>
+                    <button class="eng-tab-btn" onclick="switchEngTab('library')"><i class="ph ph-books"></i> <span>Library</span></button>
+                    <button class="eng-tab-btn" onclick="switchEngTab('sprint')"><i class="ph ph-timer"></i> <span>Reading Sprint</span></button>
+                    <button class="eng-tab-btn" onclick="switchEngTab('dictionary')"><i class="ph ph-text-aa"></i> <span>Dictionary</span></button>
+                    <button class="eng-tab-btn" onclick="switchEngTab('citation')"><i class="ph ph-quotes"></i> <span>Citations</span></button>
                 </div>
 
-                <!-- English Tab Bar -->
-                <div class="english-tabs">
-                    <button class="eng-tab-btn active" onclick="switchEngTab('writing')">
-                        <i class="ph ph-pencil-simple"></i> Writing Tools
-                    </button>
-                    <button class="eng-tab-btn" onclick="switchEngTab('library')">
-                        <i class="ph ph-books"></i> Library
-                    </button>
-                    <button class="eng-tab-btn" onclick="switchEngTab('sprint')">
-                        <i class="ph ph-clock-countdown"></i> Reading Sprint
-                    </button>
-                    <button class="eng-tab-btn" onclick="switchEngTab('dictionary')">
-                        <i class="ph ph-text-aa"></i> Dictionary
-                    </button>
-                    <button class="eng-tab-btn" onclick="switchEngTab('citation')">
-                        <i class="ph ph-quotes"></i> Citations
-                    </button>
-                </div>
-
-                <!-- Panel: Writing Tools -->
+                <!-- Panel: Writing Studio (v24.61) — rendered/driven by NxEng -->
                 <div id="eng-panel-writing" class="eng-panel active">
-                    <div class="writing-tools-grid">
-                        <div class="writing-tool-card" onclick="englishAction('grammar')">
-                            <div class="tool-icon"><i class="ph ph-magic-wand"></i></div>
-                            <div>
-                                <h4 style="margin:0 0 4px;">Fix Grammar</h4>
-                                <p style="font-size:0.8rem;color:var(--text-muted);margin:0;">Correct errors &amp;
-                                    improve flow</p>
+                    <div id="nxe-tools" class="nxe-tools" role="tablist" aria-label="Writing tools"></div>
+                    <div class="nxe-grid">
+                        <section class="nxe-card nxe-in">
+                            <div class="nxe-card-head">
+                                <h2 id="nxe-title"><i class="ph ph-pencil-line"></i> Write</h2>
+                                <p id="nxe-desc"></p>
                             </div>
-                        </div>
-                        <div class="writing-tool-card" onclick="englishAction('summarize')">
-                            <div class="tool-icon"><i class="ph ph-article"></i></div>
-                            <div>
-                                <h4 style="margin:0 0 4px;">Summarize</h4>
-                                <p style="font-size:0.8rem;color:var(--text-muted);margin:0;">Condense any passage</p>
+                            <div id="nxe-opts" class="nxe-opts"></div>
+                            <textarea id="english-input" class="nxe-text" placeholder="What should I write?"></textarea>
+                            <div class="nxe-in-foot">
+                                <input type="file" id="nxe-attach" accept="image/*" hidden onchange="NxEng.attach(this)">
+                                <button type="button" class="nxe-ghost" onclick="document.getElementById('nxe-attach').click()" title="Attach a photo of an assignment or page (or paste one with Ctrl+V)"><i class="ph ph-image"></i> Photo</button>
+                                <button type="button" class="nxe-ghost" onclick="NxEng.clear()" title="Clear the box"><i class="ph ph-eraser"></i> Clear</button>
+                                <span id="nxe-in-count" class="nxe-count"></span>
+                                <button type="button" class="nxe-run" onclick="NxEng.run()" title="Ctrl + Enter"><i class="ph ph-sparkle"></i> <span id="nxe-run-label">Write it</span></button>
                             </div>
-                        </div>
-                        <div class="writing-tool-card" onclick="englishAction('analyze')">
-                            <div class="tool-icon"><i class="ph ph-magnifying-glass"></i></div>
-                            <div>
-                                <h4 style="margin:0 0 4px;">Literary Analysis</h4>
-                                <p style="font-size:0.8rem;color:var(--text-muted);margin:0;">Themes, tone, devices</p>
+                        </section>
+                        <section id="nxe-out-card" class="nxe-card nxe-out" aria-live="polite">
+                            <div class="nxe-out-head">
+                                <h3 id="nxe-out-title">Result</h3>
+                                <div id="nxe-out-actions" class="nxe-out-actions"></div>
                             </div>
-                        </div>
-                        <div class="writing-tool-card" onclick="englishAction('rewrite')">
-                            <div class="tool-icon"><i class="ph ph-arrows-clockwise"></i></div>
-                            <div>
-                                <h4 style="margin:0 0 4px;">Rewrite</h4>
-                                <p style="font-size:0.8rem;color:var(--text-muted);margin:0;">Rephrase &amp; improve
-                                    clarity</p>
-                            </div>
-                        </div>
-                        <div class="writing-tool-card" onclick="englishAction('essay-score')">
-                            <div class="tool-icon"><i class="ph ph-graduation-cap"></i></div>
-                            <div>
-                                <h4 style="margin:0 0 4px;">Essay Scorer</h4>
-                                <p style="font-size:0.8rem;color:var(--text-muted);margin:0;">Get grade &amp; feedback</p>
-                            </div>
-                        </div>
-                        <div class="writing-tool-card" onclick="englishAction('essay-outline')">
-                            <div class="tool-icon"><i class="ph ph-list-numbers"></i></div>
-                            <div>
-                                <h4 style="margin:0 0 4px;">Essay Outline</h4>
-                                <p style="font-size:0.8rem;color:var(--text-muted);margin:0;">Thesis &rarr; full outline</p>
-                            </div>
-                        </div>
-                        <div class="writing-tool-card" onclick="englishAction('plagiarism')">
-                            <div class="tool-icon"><i class="ph ph-magnifying-glass"></i></div>
-                            <div>
-                                <h4 style="margin:0 0 4px;">Originality Check</h4>
-                                <p style="font-size:0.8rem;color:var(--text-muted);margin:0;">Flag &amp; rewrite weak lines</p>
-                            </div>
-                        </div>
-                        <div class="writing-tool-card" onclick="openVocabularyBuilder()">
-                            <div class="tool-icon"><i class="ph ph-bookmark-simple"></i></div>
-                            <div>
-                                <h4 style="margin:0 0 4px;">My Vocabulary</h4>
-                                <p style="font-size:0.8rem;color:var(--text-muted);margin:0;">Saved words &amp; quiz</p>
-                            </div>
-                        </div>
+                            <div id="english-output" class="nxe-out-body"></div>
+                            <div id="nxe-out-foot" class="nxe-out-foot"></div>
+                        </section>
                     </div>
-                    <div class="glass-panel" style="padding:16px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                            <label style="color:var(--text-muted);font-size:0.8rem;">PASTE TEXT BELOW</label>
-                            <div id="word-limit-container" style="display:flex; align-items:center; gap:8px;">
-                                <label for="english-word-limit" style="color:var(--text-muted);font-size:0.8rem;" title="Only applies to the Summarize tool">Summary length:</label>
-                                <input type="number" id="english-word-limit" min="10" max="10000" value="100" title="Only applies to the Summarize tool" style="width: 80px; padding: 4px; background: rgba(0,0,0,0.3); border: 1px solid var(--glass-border); border-radius: 4px; color: white;">
-                            </div>
-                        </div>
-                        <textarea id="english-input" placeholder="Paste your text here..."
-                            style="width:100%;min-height:120px;background:rgba(0,0,0,0.2);border:1px solid var(--glass-border);border-radius:8px;color:white;padding:12px;resize:vertical;outline:none;font-size:0.95rem;box-sizing:border-box;"></textarea>
+                    <div class="nxe-more">
+                        <button type="button" onclick="openVocabularyBuilder()"><i class="ph ph-bookmark-simple"></i> My vocabulary</button>
+                        <button type="button" onclick="switchEngTab('citation')"><i class="ph ph-quotes"></i> Cite a source</button>
+                        <button type="button" onclick="switchEngTab('dictionary')"><i class="ph ph-text-aa"></i> Look up a word</button>
                     </div>
-                    <div id="english-output" class="ai-response-block hidden" style="margin-top:12px;"></div>
                 </div>
 
                 <!-- Panel: Library — v12.7 Knowledge Hub rework -->
@@ -5498,7 +5441,7 @@ if __name__ == '__main__':
         </div>
     </div>
 
-    <script src="script.js?v=20261128v344"></script>
+    <script src="script.js?v=20261129v345"></script>
     <!-- v16.5 — register the PWA service worker (installable + offline) -->
     <script>
         if ('serviceWorker' in navigator) {

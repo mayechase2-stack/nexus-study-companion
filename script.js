@@ -10878,7 +10878,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.60';
+const NEXUS_CURRENT_VERSION = 'v24.61';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -26454,6 +26454,20 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // ============================================
 const UPDATE_LOG = [
     {
+        version: 'v24.61',
+        date: 'November 29, 2026',
+        tag: 'NEW ENGLISH AID',
+        tagColor: '#fd79a8',
+        changes: [
+            'ENGLISH AID, REBUILT — The Writing tab is now the Writing Studio. Pick a tool along the top: Write, Fix Grammar, Improve, Grade Essay, Outline, Summarize, Analyze or Originality. Its options and your text go on the left, and the result shows up right beside it. On a phone it shows right below and scrolls into view. No more results landing somewhere off-screen.',
+            'WRITE IS FIRST — Writing essays, paragraphs, emails, stories and documents now lives right in English Aid, with type, paragraph count, word count, level and tone. After it writes, you can tap Try again, Longer, Shorter, More formal, Simpler or Grade it.',
+            'FIX GRAMMAR SHOWS ITS WORK — Every correction is highlighted in your text, with a numbered list showing what changed and why. Tap "Use this" to put the fixed version back in the box.',
+            'GRADE ESSAY RIGHT ON THE PAGE — The grade, a 5-part rubric, strengths, "fix these first" and line edits now show in the result panel. You can add the assignment prompt for fairer grading.',
+            'YOUR WORK STAYS PUT — Each tool keeps its own result, and the tools that check your writing share one text box. You can fix, then improve, then grade the same essay without pasting it again. Write and Outline each keep their own request.',
+            'Photos still work: attach or paste a picture of an assignment or a page. Ctrl + Enter runs the selected tool. The Command Center\'s "English Generator" card now opens the Writing Studio.',
+        ]
+    },
+    {
         version: 'v24.60',
         date: 'November 28, 2026',
         tag: 'NO FALSE ALARMS',
@@ -38248,3 +38262,330 @@ document.addEventListener('DOMContentLoaded', function() {
 // v15.0 END
 // ════════════════════════════════════════════════════════════════════
 
+
+// ════════════════════════════════════════════════════════════════════
+// v24.61 — ENGLISH AID: WRITING STUDIO (full rebuild of the Writing tab)
+// Chase: "generate essay/paragraph isnt even a choice on top … the text dont
+// even appear in the right place, lets just redo all of it."
+//  · WRITE is the first tool (it used to live only on the Command Center).
+//  · One workspace: pick a tool on top → its options + your text on the left →
+//    the result appears RIGHT BESIDE it (stacked + auto-scrolled on phones),
+//    never somewhere off-screen below.
+//  · Every tool keeps its own result, so switching tools doesn't wipe work.
+//  · Legacy entry points (englishAction, openEnglishPrompt) route here.
+// ════════════════════════════════════════════════════════════════════
+var NxEng = (function () {
+    var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    var plain = function (h) { return String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*<p[^>]*>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim(); };
+    var paras = function (t) { return String(t || '').trim().split(/\n\s*\n|\r\n\s*\r\n/).map(function (p) { return '<p>' + esc(p.trim()).replace(/\n/g, '<br>') + '</p>'; }).join(''); };
+    var words = function (t) { return String(t || '').replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter(Boolean).length; };
+
+    // ── the tools ─────────────────────────────────────────────────────
+    var TOOLS = [
+        { id: 'write', icon: 'ph-pencil-line', name: 'Write', desc: 'Essays, paragraphs, emails, stories — tell NEXUS what you need and it writes it.', ph: 'What should I write? e.g. "A 5-paragraph essay on the symbolism of the green light in The Great Gatsby"', btn: 'Write it' },
+        { id: 'grammar', icon: 'ph-check-circle', name: 'Fix Grammar', desc: 'Corrects spelling, grammar and punctuation, and shows every change it made.', ph: 'Paste the writing you want checked…', btn: 'Fix my writing' },
+        { id: 'rewrite', icon: 'ph-arrows-clockwise', name: 'Improve', desc: 'Rewrites your text to be clearer, stronger, or in a different tone — same meaning.', ph: 'Paste the text you want improved…', btn: 'Improve it' },
+        { id: 'grade', icon: 'ph-graduation-cap', name: 'Grade Essay', desc: 'Scores your essay on a 5-part rubric with strengths, fixes, and line edits.', ph: 'Paste your essay…', btn: 'Grade my essay' },
+        { id: 'outline', icon: 'ph-list-numbers', name: 'Outline', desc: 'Turns a topic or thesis into a full essay plan — you write it, NEXUS gives the skeleton.', ph: 'Your topic, prompt, or thesis — e.g. "Should phones be banned in class?"', btn: 'Build outline' },
+        { id: 'summarize', icon: 'ph-article', name: 'Summarize', desc: 'Condenses any passage, article or chapter to the length you pick.', ph: 'Paste the passage to summarize…', btn: 'Summarize' },
+        { id: 'analyze', icon: 'ph-magnifying-glass', name: 'Analyze', desc: 'Literary analysis: theme, tone, devices, structure and purpose — with quotes.', ph: 'Paste a poem, passage or chapter excerpt…', btn: 'Analyze it' },
+        { id: 'original', icon: 'ph-fingerprint', name: 'Originality', desc: 'Flags generic or copied-sounding lines and suggests rewrites in your own voice.', ph: 'Paste your writing…', btn: 'Check it' }
+    ];
+    var byId = {}; TOOLS.forEach(function (t) { byId[t.id] = t; });
+
+    // per-tool options (rendered into #nxe-opts)
+    var OPTS = {
+        write: [
+            { id: 'type', label: 'Type', kind: 'select', items: [['essay', 'Essay'], ['paragraph', 'Paragraph'], ['standard', 'Email / message'], ['story', 'Story / creative'], ['document', 'Document / report']], def: 'essay' },
+            { id: 'paras', label: 'Paragraphs', kind: 'select', items: [['auto', 'Auto'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6'], ['7', '7']], def: 'auto', only: { type: ['essay', 'story', 'document'] } },
+            { id: 'words', label: 'Words', kind: 'number', ph: 'Auto', min: 20, max: 4000 },
+            { id: 'level', label: 'Level', kind: 'select', items: [['auto', 'Auto'], ['g910', 'Grade 9–10'], ['g1112', 'Grade 11–12'], ['college', 'College']], def: 'auto' },
+            { id: 'tone', label: 'Tone', kind: 'select', items: [['auto', 'Auto'], ['formal', 'Formal'], ['persuasive', 'Persuasive'], ['casual', 'Casual'], ['vivid', 'Descriptive']], def: 'auto' }
+        ],
+        rewrite: [{ id: 'goal', label: 'Make it', kind: 'select', items: [['clearer', 'Clearer'], ['stronger', 'Stronger & more vivid'], ['formal', 'More formal'], ['casual', 'More casual'], ['simpler', 'Simpler to read'], ['shorter', 'Shorter'], ['longer', 'Longer / more developed']], def: 'clearer' }],
+        grade: [
+            { id: 'level', label: 'Level', kind: 'select', items: [['auto', 'Auto-detect'], ['g910', 'Grade 9–10'], ['g1112', 'Grade 11–12'], ['college', 'College']], def: 'auto' },
+            { id: 'assignment', label: 'Assignment prompt (optional)', kind: 'text', ph: 'Paste what your teacher asked for — grading gets stricter and fairer', wide: true }
+        ],
+        outline: [
+            { id: 'etype', label: 'Essay type', kind: 'select', items: [['auto', 'Auto'], ['argumentative', 'Argumentative'], ['expository', 'Expository'], ['literary', 'Literary analysis'], ['compare', 'Compare & contrast'], ['narrative', 'Narrative']], def: 'auto' },
+            { id: 'body', label: 'Body paragraphs', kind: 'select', items: [['3', '3'], ['2', '2'], ['4', '4'], ['5', '5']], def: '3' }
+        ],
+        summarize: [{ id: 'len', label: 'Length', kind: 'select', items: [['short', 'Short (~50 words)'], ['medium', 'Medium (~120 words)'], ['long', 'Detailed (~250 words)'], ['bullets', 'Key points (bullets)']], def: 'medium' }]
+    };
+    var LEVEL = { auto: '', g910: 'Write at a Grade 9–10 level.', g1112: 'Write at a Grade 11–12 level.', college: 'Write at a first-year college level.' };
+    var TONE = { auto: '', formal: 'TONE: formal and academic.', persuasive: 'TONE: persuasive — take a clear position and argue it.', casual: 'TONE: casual and friendly.', vivid: 'TONE: descriptive and vivid, rich in concrete sensory detail.' };
+
+    var S = { tool: 'write', vals: {}, results: {} };
+    try { var saved = JSON.parse(localStorage.getItem('nxe_state') || '{}'); if (saved && byId[saved.tool]) S.tool = saved.tool; if (saved && saved.vals) S.vals = saved.vals; } catch (_) {}
+    function persist() { try { localStorage.setItem('nxe_state', JSON.stringify({ tool: S.tool, vals: S.vals })); } catch (_) {} }
+    function val(tool, id) { var o = (OPTS[tool] || []).filter(function (x) { return x.id === id; })[0]; var v = S.vals[tool + '.' + id]; return v == null || v === '' ? (o && o.def != null ? o.def : '') : v; }
+
+    // ── rendering ─────────────────────────────────────────────────────
+    function $(id) { return document.getElementById(id); }
+    function renderTools() {
+        var bar = $('nxe-tools'); if (!bar) return;
+        bar.innerHTML = TOOLS.map(function (t) {
+            return '<button type="button" role="tab" class="nxe-tool' + (t.id === S.tool ? ' on' : '') + '" aria-selected="' + (t.id === S.tool) + '" onclick="NxEng.open(\'' + t.id + '\')"><i class="ph ' + t.icon + '"></i><span>' + t.name + '</span></button>';
+        }).join('');
+    }
+    function renderOpts() {
+        var box = $('nxe-opts'); if (!box) return;
+        var list = OPTS[S.tool] || [];
+        box.innerHTML = list.map(function (o) {
+            var hidden = o.only && Object.keys(o.only).some(function (k) { return o.only[k].indexOf(val(S.tool, k)) < 0; });
+            var v = val(S.tool, o.id), ctl;
+            if (o.kind === 'select') ctl = '<select id="nxe-o-' + o.id + '" onchange="NxEng.set(\'' + o.id + '\', this.value)">' + o.items.map(function (it) { return '<option value="' + it[0] + '"' + (String(v) === it[0] ? ' selected' : '') + '>' + it[1] + '</option>'; }).join('') + '</select>';
+            else if (o.kind === 'number') ctl = '<input id="nxe-o-' + o.id + '" type="number" inputmode="numeric" min="' + o.min + '" max="' + o.max + '" placeholder="' + (o.ph || '') + '" value="' + esc(v) + '" oninput="NxEng.set(\'' + o.id + '\', this.value, true)">';
+            else ctl = '<input id="nxe-o-' + o.id + '" type="text" placeholder="' + esc(o.ph || '') + '" value="' + esc(v) + '" oninput="NxEng.set(\'' + o.id + '\', this.value, true)">';
+            return '<label class="nxe-opt' + (o.wide ? ' wide' : '') + '"' + (hidden ? ' hidden' : '') + '><span>' + o.label + '</span>' + ctl + '</label>';
+        }).join('');
+        box.hidden = !list.length;
+    }
+    function renderHead() {
+        var t = byId[S.tool];
+        if ($('nxe-title')) $('nxe-title').innerHTML = '<i class="ph ' + t.icon + '"></i> ' + t.name;
+        if ($('nxe-desc')) $('nxe-desc').textContent = t.desc;
+        var ta = $('english-input'); if (ta) ta.placeholder = t.ph;
+        if ($('nxe-run-label')) $('nxe-run-label').textContent = t.btn;
+        countInput();
+    }
+    function renderOut() {
+        var r = S.results[S.tool], body = $('english-output'), acts = $('nxe-out-actions'), title = $('nxe-out-title'), foot = $('nxe-out-foot');
+        if (!body) return;
+        body.classList.remove('hidden');
+        if (title) title.textContent = byId[S.tool].name + (r && r.status === 'done' ? ' — result' : '');
+        if (!r) {
+            body.innerHTML = '<div class="nxe-empty"><i class="ph ' + byId[S.tool].icon + '"></i><div>Your result shows up right here.</div><small>' + esc(byId[S.tool].desc) + '</small></div>';
+            if (acts) acts.innerHTML = ''; if (foot) foot.innerHTML = ''; return;
+        }
+        if (r.status === 'busy') { body.innerHTML = r.html || '<div class="nxe-busy"><i class="ph ph-spinner ph-spin"></i> ' + esc(r.msg || 'Working…') + '</div>'; if (acts) acts.innerHTML = ''; if (foot) foot.innerHTML = ''; return; }
+        if (r.status === 'error') { body.innerHTML = '<div class="nxe-err"><i class="ph ph-warning-circle"></i> ' + esc(r.msg) + '</div>'; if (acts) acts.innerHTML = ''; if (foot) foot.innerHTML = ''; return; }
+        body.innerHTML = r.html;
+        var a = ['<button type="button" onclick="NxEng.copy()" title="Copy"><i class="ph ph-copy"></i> Copy</button>'];
+        if (r.useText) a.push('<button type="button" onclick="NxEng.use()" title="Put this back in the editor"><i class="ph ph-arrow-u-up-left"></i> Use this</button>');
+        a.push('<button type="button" onclick="NxEng.download()" title="Download as .txt"><i class="ph ph-download-simple"></i> .txt</button>');
+        a.push('<button type="button" onclick="NxEng.toNotebook()" title="Send to Notebook"><i class="ph ph-notebook"></i> Notebook</button>');
+        if (acts) acts.innerHTML = a.join('');
+        if (foot) {
+            var f = '';
+            if (S.tool === 'write') f = '<span class="nxe-wc">' + (r.wc || 0) + ' words' + (r.target ? ' · target ' + r.target : '') + '</span>'
+                + '<div class="nxe-refine"><button type="button" onclick="NxEng.refine(\'regenerate\')"><i class="ph ph-arrows-clockwise"></i> Try again</button><button type="button" onclick="NxEng.refine(\'longer\')"><i class="ph ph-arrow-up"></i> Longer</button><button type="button" onclick="NxEng.refine(\'shorter\')"><i class="ph ph-arrow-down"></i> Shorter</button><button type="button" onclick="NxEng.refine(\'formal\')"><i class="ph ph-briefcase"></i> More formal</button><button type="button" onclick="NxEng.refine(\'simpler\')"><i class="ph ph-student"></i> Simpler</button><button type="button" onclick="NxEng.gradeIt()"><i class="ph ph-graduation-cap"></i> Grade it</button></div>';
+            else if (S.tool === 'grade') f = '<div class="nxe-refine"><button type="button" onclick="NxEng.open(\'rewrite\')"><i class="ph ph-arrows-clockwise"></i> Improve my essay</button><button type="button" onclick="NxEng.open(\'grammar\'); NxEng.run()"><i class="ph ph-check-circle"></i> Fix its grammar</button></div>';
+            foot.innerHTML = f;
+        }
+    }
+    function countInput() {
+        var ta = $('english-input'), c = $('nxe-in-count'); if (!ta || !c) return;
+        var n = words(ta.value); c.textContent = n ? n + (n === 1 ? ' word' : ' words') : '';
+    }
+    function renderAll() { renderTools(); renderOpts(); renderHead(); renderOut(); }
+
+    // ── AI calls ──────────────────────────────────────────────────────
+    async function chat(messages, o) {
+        o = o || {};
+        var key = (typeof getApiKey === 'function') ? getApiKey() : '';
+        if (!key) throw new Error('Sign in to use NEXUS AI.');
+        var body = { model: o.model || 'gpt-4o', messages: messages, max_tokens: o.max_tokens || 3000 };
+        if (typeof o.temperature === 'number') body.temperature = o.temperature;
+        if (o.json) body.response_format = { type: 'json_object' };
+        var res = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key }, body: JSON.stringify(body) });
+        var d = await res.json().catch(function () { return {}; });
+        if (!res.ok || d.error) throw new Error((d.error && (d.error.message || d.error)) || ('AI error (' + res.status + ')'));
+        var c = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
+        if (!c.trim()) throw new Error('The AI came back empty — try again.');
+        return c.replace(/^```(?:html|json)?\s*/i, '').replace(/```\s*$/i, '');
+    }
+    function userMsg(text, img, fallback) {
+        if (!img) return text;
+        return [{ type: 'text', text: text || fallback }, { type: 'image_url', image_url: { url: img } }];
+    }
+    function cleanHtml(h) { h = typeof convertMarkdownLeaks === 'function' ? convertMarkdownLeaks(h) : h; return typeof sanitizeHTML === 'function' ? sanitizeHTML(h) : esc(h); }
+
+    var P = {
+        grammar: 'You are a careful English editor for a student. Fix ALL spelling, grammar, punctuation, capitalization, agreement, tense, run-ons, fragments and comma splices. Keep the student\'s voice, meaning and word choices wherever they are already correct — do not rewrite for style. Return ONLY JSON: {"corrected":"the full corrected text, paragraphs separated by a blank line","changes":[{"before":"exact original phrase","after":"corrected phrase","why":"short reason a student understands"}],"note":"one encouraging sentence about the most common mistake type, or empty"}. List every change, max 25. If there are no errors, return the text unchanged and an empty changes list.',
+        rewrite: function (goal) {
+            var g = { clearer: 'clearer and easier to follow — tighter sentences, smoother transitions, no vague wording', stronger: 'stronger and more vivid — concrete word choices, varied sentence rhythm, better flow', formal: 'more formal and academic — no contractions or slang, precise vocabulary', casual: 'more casual and conversational', simpler: 'simpler — shorter sentences and everyday words a 9th grader reads easily', shorter: 'about 40% shorter while keeping every important idea', longer: 'about 50% longer by developing the ideas further — no filler' }[goal] || 'clearer';
+            return 'You are a writing coach. Rewrite the student\'s text to be ' + g + '. Keep the original meaning, facts and argument. Return ONLY the rewritten text as clean HTML paragraphs (<p>). No headings, no notes, no explanation.';
+        },
+        outline: function (etype, body) {
+            return 'You are an essay-planning coach. From the student\'s topic, prompt or thesis, build a complete essay OUTLINE — a scaffold, NOT the essay.' + (etype && etype !== 'auto' ? ' Essay type: ' + etype + '.' : '') + ' Use exactly ' + body + ' body paragraphs. Return clean HTML:\n<h3>Thesis</h3><p>one sharp, arguable thesis sentence</p>\n<h3>Introduction</h3><ul><li>Hook idea</li><li>Context to include</li><li>Thesis placement</li></ul>\nFor EACH body paragraph: <h3>Body paragraph N</h3><ul><li><strong>Topic sentence:</strong> …</li><li>Point …</li><li>Point …</li><li><em>Evidence to find: what kind of quote, fact or example would prove this</em></li></ul>\n' + (etype === 'argumentative' || etype === 'auto' ? '<h3>Counterargument</h3><ul><li>Strongest opposing view</li><li>How to answer it</li></ul>\n' : '') + '<h3>Conclusion</h3><ul><li>Thesis restated in new words</li><li>The "so what" — why it matters</li></ul>\nNo markdown. Keep it skimmable.';
+        },
+        summarize: function (len) {
+            var L = { short: 'in about 50 words', medium: 'in about 120 words', long: 'in about 250 words', bullets: 'as 4–7 bullet points (<ul><li>) of the key ideas' }[len] || 'in about 120 words';
+            return 'Summarize the text ' + L + '. Capture the main idea or thesis, the key supporting points and the conclusion (or, for a story, the essential plot and motivations). Keep the author\'s meaning; add no opinions. Return clean HTML only' + (len === 'bullets' ? '' : ' — <p> paragraphs') + '. No heading.';
+        },
+        analyze: 'Write a literary analysis of the text for a high-school or early-college student. Cover, with short exact quotes as evidence:\n<h3>Theme</h3> central and secondary themes and how they develop\n<h3>Tone & mood</h3> with the word choices that create them\n<h3>Literary devices</h3> 3–6 devices, each with a quote and its effect (<ul><li>)\n<h3>Structure & style</h3> point of view, pacing, sentence and paragraph choices\n<h3>Author\'s purpose</h3> the message and how well it lands\nQuotes go in <blockquote> or quotation marks. Clean HTML only, no markdown. Only quote words that actually appear in the text.',
+        original: 'You are an academic-integrity helper. You have NO internet or database access, so you cannot check against sources — say that in one short line first, inside <p class="nxe-disclaimer">. Then return clean HTML:\n<h3>Originality feel: N/100</h3><p>one sentence on the overall voice</p>\n<h3>Sounds AI-written: Low / Medium / High</h3><p>why — generic phrasing, even rhythm, templated structure</p>\n<h3>Lines to rework</h3> for each flagged line: <blockquote>exact quote</blockquote><p>why it stands out</p><p><strong>Try:</strong> a rewrite in the student\'s own voice</p>\n<h3>Tips</h3><ul> 2–3 ways to make it more original + a reminder to cite sources</ul>\nOnly quote words that actually appear in the text.'
+    };
+
+    function busy(tool, msg) { S.results[tool] = { status: 'busy', msg: msg }; if (tool === S.tool) renderOut(); }
+    function done(tool, r) { r.status = 'done'; S.results[tool] = r; if (tool === S.tool) { renderOut(); revealOut(); } }
+    function fail(tool, e) { S.results[tool] = { status: 'error', msg: (e && e.message) || String(e) }; if (tool === S.tool) renderOut(); }
+    function revealOut() {
+        var card = $('nxe-out-card'); if (!card) return;
+        var r = card.getBoundingClientRect();
+        if (r.top < 0 || r.top > window.innerHeight * 0.6) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function run() {
+        if (typeof hasPaid === 'function' && !hasPaid()) { if (typeof openPaymentModal === 'function') openPaymentModal('access'); return; }
+        var tool = S.tool, ta = $('english-input'), text = ta ? ta.value.trim() : '', img = window._englishInputImage || null;
+        countInput();
+        if (!text && !img) { if (typeof showToast === 'function') showToast(tool === 'write' || tool === 'outline' ? 'Type what you need first.' : 'Paste some text first (or paste an image with Ctrl+V).', 'warning'); if (ta) ta.focus(); return; }
+        if (S.results[tool] && S.results[tool].status === 'busy') return;
+        S.lastInput = S.lastInput || {}; S.lastInput[tool] = text;
+        revealOut();
+        try {
+            if (tool === 'write') return await doWrite(text, img, null);
+            if (tool === 'grade') return await doGrade(text, img);
+            if (tool === 'grammar') return await doGrammar(text, img);
+            busy(tool, { rewrite: 'Rewriting…', outline: 'Building your outline…', summarize: 'Summarizing…', analyze: 'Analyzing…', original: 'Checking originality…' }[tool]);
+            var sys = typeof P[tool] === 'function' ? (tool === 'rewrite' ? P.rewrite(val('rewrite', 'goal')) : tool === 'outline' ? P.outline(val('outline', 'etype'), val('outline', 'body')) : P.summarize(val('summarize', 'len'))) : P[tool];
+            var out = await chat([{ role: 'system', content: sys }, { role: 'user', content: userMsg(text, img, 'Use the text in the attached image.') }], { temperature: tool === 'rewrite' ? 0.6 : 0.3, max_tokens: 3000 });
+            var html = cleanHtml(out);
+            done(tool, { html: '<div class="nxe-doc">' + html + '</div>', text: plain(html), useText: tool === 'rewrite' });
+            log(tool, text, plain(html));
+            if (/^(analyze|summarize)$/.test(tool) && typeof _autoVisualize === 'function') { try { _autoVisualize($('english-output'), byId[tool].name + ': ' + text.slice(0, 400), out, { subject: 'english / language arts — ' + tool }); } catch (_) {} }
+        } catch (e) { fail(tool, e); }
+    }
+
+    async function doWrite(text, img, refine) {
+        var type = val('write', 'type'), paras = val('write', 'paras'), w = parseInt(val('write', 'words'), 10);
+        var target = (!isNaN(w) && w >= 20) ? w : null;
+        if (!target && text) { var m = text.match(/\b(\d{2,4})\s*[-–—]?\s*words?\b/i); if (m) target = parseInt(m[1], 10); }
+        if (refine && /longer|shorter/.test(refine.kind)) target = null;
+        var shape = type === 'story' ? 'FORMAT: a story or creative piece (or a poem if the request asks for one). No title unless asked, no headings, no commentary.' : null;
+        var directive = (shape || (typeof _engGenBuildDirective === 'function' ? _engGenBuildDirective(type, (type === 'essay' ? paras : 'auto'), target) : ''))
+            + (shape && target ? '\nLENGTH: ' + target + ' words (between ' + Math.round(target * 0.95) + ' and ' + Math.round(target * 1.05) + '). Hard requirement.' : '')
+            + (shape && paras !== 'auto' ? '\nPARAGRAPH COUNT: exactly ' + paras + ' paragraphs.' : '')
+            + (type === 'document' && paras !== 'auto' ? '\nSECTIONS: about ' + paras + ' sections.' : '')
+            + (LEVEL[val('write', 'level')] ? '\nLEVEL: ' + LEVEL[val('write', 'level')] : '') + (TONE[val('write', 'tone')] ? '\n' + TONE[val('write', 'tone')] : '');
+        var sys = (typeof ENGLISH_GEN_SYSTEM === 'string' ? ENGLISH_GEN_SYSTEM : 'You write exactly what the student asks for. Return only the finished piece as clean HTML paragraphs.') + (typeof _engGenVoiceContext === 'function' ? _engGenVoiceContext() : '');
+        var instr = directive + (refine ? '\n\nREVISION: ' + refine.instr + '\n\nTHE CURRENT VERSION:\n' + refine.prior : '') + '\n\nREQUEST:\n' + (text || 'Read the assignment in the attached image and COMPLETE it — write the piece it asks for.');
+        busy('write', refine ? 'Rewriting…' : 'Writing…');
+        S.results.write.html = '<div class="nxe-doc nxe-stream"><span class="nxe-stream-text"></span><span class="streaming-cursor">▍</span></div>';
+        if (S.tool === 'write') renderOut();
+        var content;
+        if (typeof streamChat === 'function') {
+            content = await new Promise(function (resolve, reject) {
+                streamChat({ apiKey: getApiKey(), model: 'gpt-4o', messages: [{ role: 'system', content: sys }, { role: 'user', content: userMsg(instr, img, instr) }], max_tokens: 8000, temperature: 0.75,
+                    onChunk: function (d, full) { var el = S.tool === 'write' && document.querySelector('#english-output .nxe-stream-text'); if (el) el.textContent = typeof stripHtmlForStream === 'function' ? stripHtmlForStream(full) : plain(full); },
+                    onDone: function (full) { resolve(full); }, onError: function (e) { reject(e); } });
+            });
+        } else content = await chat([{ role: 'system', content: sys }, { role: 'user', content: userMsg(instr, img, instr) }], { max_tokens: 8000, temperature: 0.75 });
+        content = String(content || '').replace(/```html/g, '').replace(/```/g, '');
+        // one length repair pass, same as the old generator (no loops)
+        if (target) {
+            var got = words(content);
+            if (Math.abs(got - target) / target > 0.10) {
+                busy('write', got + ' words — adjusting to ' + target + '…');
+                try {
+                    var fixed = await chat([{ role: 'system', content: sys }, { role: 'user', content: 'This piece is ' + got + ' words. It must be ' + target + ' words (between ' + Math.round(target * 0.95) + ' and ' + Math.round(target * 1.05) + '). ' + (got < target ? 'EXPAND' : 'TRIM') + ' it to hit that count. Keep the same content, voice and format. Return the full piece and nothing else.\n\n' + content }], { max_tokens: 8000, temperature: 0.4 });
+                    if (fixed && fixed.trim()) content = fixed;
+                } catch (_) {}
+            }
+        }
+        var html = cleanHtml(content);
+        S.writeLast = { text: text, img: img };
+        done('write', { html: '<div class="nxe-doc nxe-written">' + html + '</div>', text: plain(html), wc: words(html), target: target });
+        log('write', text || '(image prompt)', plain(html));
+    }
+
+    async function doGrammar(text, img) {
+        busy('grammar', 'Checking every sentence…');
+        try {
+            var raw = await chat([{ role: 'system', content: P.grammar }, { role: 'user', content: userMsg(text, img, 'Correct the writing shown in the attached image.') }], { json: true, temperature: 0.1, max_tokens: 4000 });
+            var g = JSON.parse(raw);
+            var fixed = String(g.corrected || '').trim(); if (!fixed) throw new Error('Couldn\'t read the corrections — try again.');
+            var ch = Array.isArray(g.changes) ? g.changes.filter(function (c) { return c && c.after != null && String(c.before) !== String(c.after); }) : [];
+            // highlight each corrected phrase in the corrected text
+            var body = paras(fixed);
+            ch.slice().sort(function (a, b) { return String(b.after).length - String(a.after).length; }).forEach(function (c) {
+                var a = esc(String(c.after).trim()); if (a.length < 2) return;
+                var i = body.indexOf(a); if (i < 0 || /<mark[^>]*>[^<]*$/.test(body.slice(0, i))) return;
+                body = body.slice(0, i) + '<mark class="nxe-fix" title="' + esc(c.why || '') + '">' + a + '</mark>' + body.slice(i + a.length);
+            });
+            var list = ch.length ? '<div class="nxe-sec"><h4><i class="ph ph-list-checks"></i> ' + ch.length + ' change' + (ch.length === 1 ? '' : 's') + '</h4><ol class="nxe-changes">' + ch.map(function (c) { return '<li><s>' + esc(c.before) + '</s> <i class="ph ph-arrow-right"></i> <strong>' + esc(c.after) + '</strong>' + (c.why ? '<small>' + esc(c.why) + '</small>' : '') + '</li>'; }).join('') + '</ol></div>' : '<div class="nxe-ok"><i class="ph ph-check-circle"></i> No errors found — nice work.</div>';
+            done('grammar', { html: '<div class="nxe-doc">' + body + '</div>' + (g.note ? '<p class="nxe-note"><i class="ph ph-lightbulb"></i> ' + esc(g.note) + '</p>' : '') + list, text: fixed, useText: true });
+            log('grammar', text, fixed);
+        } catch (e) { fail('grammar', e); }
+    }
+
+    async function doGrade(text, img) {
+        busy('grade', 'Reading and grading your essay…');
+        try {
+            var lvl = { auto: 'Detect the level from the writing.', g910: 'The student is in Grade 9–10.', g1112: 'The student is in Grade 11–12.', college: 'The student is in first-year college composition.' }[val('grade', 'level')] || '';
+            var asg = String(val('grade', 'assignment') || '').trim();
+            var sys = (typeof NEXUS_ESSAY_GRADER_PROMPT === 'string' ? NEXUS_ESSAY_GRADER_PROMPT : '') + '\n\nLEVEL: ' + lvl + (asg ? '\nASSIGNMENT the essay must answer (grade how well it does): ' + asg.slice(0, 1500) : '') + '\nOnly quote words that actually appear in the essay.';
+            var g = JSON.parse(await chat([{ role: 'system', content: sys }, { role: 'user', content: userMsg(text, img, 'Grade the essay shown in the attached image.') }], { json: true, temperature: 0.2, max_tokens: 3000 }));
+            var ov = Math.max(0, Math.min(100, Math.round(+g.overall || 0)));
+            var col = ov >= 90 ? '#00b894' : ov >= 80 ? '#00cec9' : ov >= 70 ? '#fdcb6e' : '#ff7675';
+            var rub = (Array.isArray(g.rubric) ? g.rubric : []).map(function (r) { var mx = +r.max || 20, sc = Math.max(0, Math.min(mx, +r.score || 0)); return '<div class="nxe-rub"><div class="nxe-rub-top"><span>' + esc(r.name) + '</span><b>' + sc + '/' + mx + '</b></div><div class="nxe-bar"><i style="width:' + Math.round(100 * sc / mx) + '%;background:' + col + '"></i></div>' + (r.note ? '<small>' + esc(r.note) + '</small>' : '') + '</div>'; }).join('');
+            var li = function (a) { return (Array.isArray(a) ? a : []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join(''); };
+            var edits = (Array.isArray(g.lineEdits) ? g.lineEdits : []).map(function (e) { return '<li><q>' + esc(e.quote) + '</q><span><i class="ph ph-arrow-right"></i> ' + esc(e.suggestion) + '</span></li>'; }).join('');
+            var html = '<div class="nxe-grade"><div class="nxe-score" style="--c:' + col + '"><b>' + esc(g.grade || '') + '</b><span>' + ov + '/100</span></div><p>' + esc(g.summary || '') + '</p></div>'
+                + (rub ? '<div class="nxe-sec"><h4>Rubric</h4>' + rub + '</div>' : '')
+                + (li(g.strengths) ? '<div class="nxe-sec"><h4><i class="ph ph-thumbs-up"></i> Strengths</h4><ul>' + li(g.strengths) + '</ul></div>' : '')
+                + (li(g.improvements) ? '<div class="nxe-sec"><h4><i class="ph ph-target"></i> Fix these first</h4><ol>' + li(g.improvements) + '</ol></div>' : '')
+                + (edits ? '<div class="nxe-sec"><h4><i class="ph ph-pencil-simple"></i> Line edits</h4><ul class="nxe-edits">' + edits + '</ul></div>' : '');
+            done('grade', { html: html, text: (g.grade || '') + ' (' + ov + '/100)\n' + (g.summary || '') });
+            log('grade', text, 'Grade ' + (g.grade || '') + ' ' + ov + '/100 — ' + (g.summary || ''));
+        } catch (e) { fail('grade', e); }
+    }
+
+    function log(tool, q, a) {
+        try { if (typeof addToHistory === 'function') addToHistory('english', (byId[tool] ? byId[tool].name + ': ' : '') + String(q || '').slice(0, 300), String(a || '').slice(0, 1400), null, { topic: 'English — ' + (byId[tool] ? byId[tool].name : tool) }); } catch (_) {}
+        try { if (typeof recordQuestProgress === 'function') recordQuestProgress('english'); } catch (_) {}
+    }
+
+    // ── public actions ────────────────────────────────────────────────
+    var api = {
+        TOOLS: TOOLS,
+        init: function () { if (!$('nxe-tools')) return; renderAll(); var ta = $('english-input'); if (ta && !ta._nxe) { ta._nxe = 1; ta.addEventListener('input', countInput); ta.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); } }); } },
+        open: function (tool, opts) {
+            if (!byId[tool]) tool = 'write';
+            if (typeof switchTab === 'function' && !(document.getElementById('view-english') || {}).classList?.contains('active')) { try { switchTab('english'); } catch (_) {} }
+            if (typeof switchEngTab === 'function') { try { switchEngTab('writing'); } catch (_) {} }
+            // Write and Outline take a REQUEST; the other tools share one "your text" box,
+            // so you can fix → improve → grade the same writing without re-pasting.
+            var grp = function (t) { return t === 'write' || t === 'outline' ? t : 'text'; };
+            var ta0 = $('english-input'); S.inputs = S.inputs || {};
+            if (ta0 && grp(S.tool) !== grp(tool)) { S.inputs[grp(S.tool)] = ta0.value; ta0.value = S.inputs[grp(tool)] || ''; }
+            S.tool = tool; persist(); renderAll();
+            if (opts && opts.text != null && $('english-input')) { $('english-input').value = opts.text; countInput(); }
+            var ta = $('english-input'); if (ta && !(opts && opts.noFocus)) setTimeout(function () { try { ta.focus({ preventScroll: true }); } catch (_) {} }, 30);
+        },
+        set: function (id, v, quiet) { S.vals[S.tool + '.' + id] = v; persist(); if (!quiet) renderOpts(); },
+        run: run,
+        refine: function (kind) {
+            var r = S.results.write; if (!r || r.status !== 'done' || !S.writeLast) return;
+            var I = { regenerate: 'Write it again from scratch — same request, format and length, a genuinely different take.', longer: 'Make it about 50% longer by developing the ideas further. No filler.', shorter: 'Make it about 40% shorter, keeping every important idea.', formal: 'Make it more formal: no contractions or slang, precise wording, measured tone. Same content and length.', simpler: 'Make it simpler to read: shorter sentences, everyday words, same ideas and length.' }[kind];
+            doWrite(S.writeLast.text, S.writeLast.img, { kind: kind, instr: I, prior: kind === 'regenerate' ? '(write a new version)' : r.text }).catch(function (e) { fail('write', e); });
+        },
+        gradeIt: function () { var r = S.results.write; if (!r || !r.text) return; api.open('grade', { text: r.text }); run(); },
+        reviewIt: function (tool) { var r = S.results.write; if (!r || !r.text) return; api.open(tool, { text: r.text }); run(); },
+        copy: function () {
+            var r = S.results[S.tool]; if (!r || !r.text) return;
+            var t = r.text;
+            (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { showToast('Copied.', 'success', 1800); }, function () { var x = document.createElement('textarea'); x.value = t; document.body.appendChild(x); x.select(); try { document.execCommand('copy'); showToast('Copied.', 'success', 1800); } catch (_) {} x.remove(); });
+        },
+        use: function () { var r = S.results[S.tool], ta = $('english-input'); if (!r || !r.text || !ta) return; ta.value = r.text; countInput(); showToast('Put back in the editor — run another tool on it.', 'success', 2500); ta.focus(); },
+        download: function () { var r = S.results[S.tool]; if (!r || !r.text) return; var b = new Blob([r.text], { type: 'text/plain' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'nexus-' + S.tool + '-' + new Date().toISOString().slice(0, 10) + '.txt'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); },
+        toNotebook: function () { var r = S.results[S.tool], nb = $('notebook-area'); if (!r || !r.html) return; if (!nb) { showToast('Notebook not available.', 'error'); return; } nb.innerHTML += '<p><strong>— English Aid · ' + byId[S.tool].name + ', ' + new Date().toLocaleDateString() + '</strong></p>' + r.html; if (typeof saveNotebook === 'function') { try { saveNotebook(); } catch (_) {} } showToast('Sent to your Notebook.', 'success', 2500); },
+        attach: function (input) { var f = input && input.files && input.files[0]; if (!f) return; var rd = new FileReader(); rd.onload = function (e) { if (typeof setEnglishInputImage === 'function') setEnglishInputImage(e.target.result); }; rd.readAsDataURL(f); input.value = ''; },
+        clear: function () { var ta = $('english-input'); if (ta) { ta.value = ''; countInput(); ta.focus(); } if (typeof setEnglishInputImage === 'function') setEnglishInputImage(null); },
+        state: S
+    };
+    return api;
+})();
+window.NxEng = NxEng;
+document.addEventListener('DOMContentLoaded', function () { setTimeout(function () { NxEng.init(); }, 400); });
+
+// Legacy entry points → the Studio (quest packs, old buttons, Command Center card).
+window.englishAction = function (type) {
+    var map = { grammar: 'grammar', summarize: 'summarize', analyze: 'analyze', rewrite: 'rewrite', 'essay-score': 'grade', 'essay-outline': 'outline', plagiarism: 'original' };
+    NxEng.open(map[type] || 'write', { noFocus: true }); return NxEng.run();
+};
+window.openEnglishPrompt = function () { NxEng.open('write'); };
+window.openEssayGrader = function (seed) { NxEng.open('grade', seed ? { text: String(seed) } : null); };
