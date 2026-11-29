@@ -1189,6 +1189,7 @@ window._checkActiveSession = _checkActiveSession;
 // Claim the session on load (so a stale row can't kick us), then heartbeat/check.
 setTimeout(function () { if (localStorage.getItem('auth_user') && typeof _claimActiveSession === 'function') _claimActiveSession().then(function () { _sessionOwned = true; }); }, 2600);
 setInterval(function () { if (localStorage.getItem('auth_user')) _checkActiveSession(); }, 30000);
+function _nxLS(k) { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } }
 // Phase 2b — call the hosted AI proxy (Edge Function) using the signed-in cloud session.
 async function callHostedAI(opts) {
     opts = opts || {};
@@ -1206,10 +1207,14 @@ async function callHostedAI(opts) {
             temperature: opts.temperature,
             max_tokens: opts.max_tokens,
             response_format: opts.response_format,
-            module: opts.module || ''   // v24.18 — which plan module this call belongs to (server entitlement check)
+            module: opts.module || '',   // v24.18 — which plan module this call belongs to (server entitlement check)
+            // v24.58 — owner-only model test switch (the server ignores these for everyone else)
+            model_override: _nxLS('nx_model_override') || undefined,
+            reasoning_effort: _nxLS('nx_reasoning_effort') || undefined
         })
     });
     const data = await resp.json().catch(function () { return {}; });
+    if (data && data.model) window._nxLastModel = data.model;   // which real model answered
     if (!resp.ok) {
         // When the trial cap is hit, pop the one-tap prompt to verify email /
         // make an account instead of just showing a dead-end error.
@@ -1551,7 +1556,7 @@ window.showStudyMemory = showStudyMemory;
                 }
                 const norm = {
                     choices: [{ index: 0, message: { role: 'assistant', content: content }, finish_reason: 'stop' }],
-                    usage: {}, _nexusHosted: true, _used: res.used, _limit: res.limit
+                    usage: {}, _nexusHosted: true, _used: res.used, _limit: res.limit, _model: res.model
                 };
                 return new Response(JSON.stringify(norm), { status: 200, headers: { 'Content-Type': 'application/json' } });
             }
@@ -10873,7 +10878,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.57';
+const NEXUS_CURRENT_VERSION = 'v24.58';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -19624,9 +19629,12 @@ NOW ANALYZE THE STUDENT'S SCREEN:`;
             }
         } catch (_) {}
 
+        // v24.58 — the finished result, for NEXUS's accuracy tests (tests/accuracy-lab.js)
+        window._lvLast = { ai: ai, math: _mathRes, fn: _fnRes, dr: _drRes, graph: _graphRes, graphUnsure: _graphUnsure, at: Date.now() };
         showToast('✓ Problem analyzed successfully!', 'success');
 
     } catch (err) {
+        window._lvLast = { error: (err && err.message) || 'error', at: Date.now() };
         if (typeof phaseTimer !== 'undefined') clearInterval(phaseTimer);
         // v19.4 — also replace the spinner in the ANSWER panel, not just the OCR
         // strip, so an error (e.g. usage-cap 429 after several questions) never
@@ -26318,6 +26326,17 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // AUTO-UPDATING UPDATES TAB
 // ============================================
 const UPDATE_LOG = [
+    {
+        version: 'v24.58',
+        date: 'November 28, 2026',
+        tag: 'READY FOR NEWER AI',
+        tagColor: '#a29bfe',
+        changes: [
+            'NEWER AI MODELS, READY TO GO — OpenAI is switching off the AI models NEXUS uses today on January 14, 2027. NEXUS can now run on the newer GPT-6 models, which think through a problem before they answer. The switch happens on our server, so you won\'t need to update anything.',
+            'NO MORE QUIET DOWNGRADES — When the AI was busy, NEXUS used to answer with a weaker, cheaper model without telling you. Now it waits a moment and tries the same model again. If it\'s still busy, it tells you so.',
+            'BEHIND THE SCENES — New accuracy tests check NEXUS\'s answers against known-correct ones, so we can pick whichever AI model gets the most right.',
+        ]
+    },
     {
         version: 'v24.57',
         date: 'November 16, 2026',

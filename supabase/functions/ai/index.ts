@@ -5,7 +5,9 @@
 // directly). In order, each request must pass:
 //   1. Auth      — a valid Supabase JWT (rejects anonymous callers to the raw URL)
 //   2. Size caps — body size, message length, and max_tokens are clamped
-//   3. Model     — only gpt-4o / gpt-4o-mini allowed; default mini
+//   3. Model     — the client asks for a TIER ("gpt-4o" = strong, "gpt-4o-mini" =
+//                  fast); the server maps it to the real model via MODEL_* secrets
+//                  (switchable with no redeploy). Owner may force a model for tests.
 //   4. Rate/limit — per-user/min, per-IP/min, and per-user monthly allotment (ai_gate)
 //   5. Moderation — OpenAI moderation on the input, FAIL-CLOSED for the minor audience
 //   6. Call OpenAI, moderate the output, return { content, used, limit }
@@ -61,7 +63,29 @@ const IP_PER_MIN = parseInt(Deno.env.get("IP_PER_MIN_LIMIT") ?? "20", 10);
 // migration 0005_ip_month_cap.sql. Override live via IP_ANON_MONTHLY_LIMIT.
 const IP_ANON_MONTHLY = parseInt(Deno.env.get("IP_ANON_MONTHLY_LIMIT") ?? "25", 10);
 
-const ALLOWED_MODELS = new Set(["gpt-4o", "gpt-4o-mini"]);
+// v24.58 — MODEL MAP. gpt-4o / gpt-4o-mini SNAPSHOTS SHUT DOWN 2027-01-14
+// (OpenAI deprecations page). The client keeps asking for "gpt-4o" (strong) or
+// "gpt-4o-mini" (fast); the server decides which real model that means. Change
+// models with Secrets only (no redeploy):
+//   MODEL_STRONG  — math / tutoring / grading          (text that must be right)
+//   MODEL_FAST    — quick helpers, flashcards, recaps
+//   MODEL_VISION  — any request that contains an image (Live Vision, scans)
+//   REASONING_EFFORT — for reasoning models (gpt-6*/gpt-5*/o*): default "low"
+// Safety net: if no secret is set, the defaults flip to the GPT-6 family on
+// 2027-01-10, before the old snapshots are switched off.
+const OLD_MODELS_GONE = Date.now() >= Date.UTC(2027, 0, 10);
+const MODEL_STRONG = Deno.env.get("MODEL_STRONG") || (OLD_MODELS_GONE ? "gpt-6-luna" : "gpt-4o");
+const MODEL_FAST = Deno.env.get("MODEL_FAST") || (OLD_MODELS_GONE ? "gpt-6-luna" : "gpt-4o-mini");
+const MODEL_VISION = Deno.env.get("MODEL_VISION") || (OLD_MODELS_GONE ? "gpt-6.1-terra" : "gpt-4o");
+const REASONING_EFFORT = Deno.env.get("REASONING_EFFORT") || "low";
+// Models anyone's request may land on (via the map above) …
+const ALLOWED_MODELS = new Set(["gpt-4o", "gpt-4o-mini", "gpt-6-luna", "gpt-6.1-terra"]);
+// … and the extra ones only the OWNER may force for accuracy bake-offs.
+const OWNER_TEST_MODELS = new Set([...ALLOWED_MODELS, "gpt-6.2-sol", "gpt-6.2-astra"]);
+const EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "max"]);
+// Reasoning models take max_completion_tokens (which ALSO pays for the hidden
+// thinking) and reject a custom temperature.
+function isReasoningModel(m: string) { return /^(gpt-6|gpt-5|o\d)/.test(m); }
 // Must match NEXUS_MODULES ids in script.js (the build-your-plan catalog).
 const KNOWN_MODULES = new Set(["homework", "learn", "capture", "practice", "visual", "writing", "companion", "boosters"]);
 const MAX_BODY_BYTES = 3_000_000;  // ~3 MB — detailed Live Vision graph screenshots can exceed 600 KB; still blocks true abuse
@@ -146,10 +170,11 @@ Deno.serve(async (req) => {
   if (text.length > 24_000) return json({ error: "Message too long." }, 413);
 
   // ── 3. Model routing ───────────────────────────────────────────────────
-  // Vision or explicitly-requested 4o gets 4o; everything else is cheap mini.
-  let model = String(body?.model ?? "gpt-4o-mini");
-  if (!ALLOWED_MODELS.has(model)) model = "gpt-4o-mini";
-  if (hasImage) model = "gpt-4o";
+  // The client names a tier; map it to the configured model. Images always go
+  // to the vision model. (Owner test override is applied after the tier lookup.)
+  const askedTier = String(body?.model ?? "gpt-4o-mini");
+  let model = hasImage ? MODEL_VISION : (askedTier === "gpt-4o" ? MODEL_STRONG : MODEL_FAST);
+  if (!ALLOWED_MODELS.has(model)) model = hasImage ? "gpt-4o" : "gpt-4o-mini";
 
   // ── 4. Entitlement + rate/limit gate ───────────────────────────────────
   // Base allotment on email verification: anonymous / unconfirmed accounts get
@@ -169,6 +194,15 @@ Deno.serve(async (req) => {
     if (tier === "owner") monthlyLimit = -1;            // unlimited
     else if (tier === "paid") monthlyLimit = PAID_MONTHLY;
   } catch { /* fall back to the verification-based limit */ }
+
+  // Owner-only model override (accuracy-lab bake-offs). Ignored for everyone else.
+  let effort = REASONING_EFFORT;
+  if (tier === "owner") {
+    const ov = typeof body?.model_override === "string" ? body.model_override : "";
+    if (ov && OWNER_TEST_MODELS.has(ov)) model = ov;
+    const ef = typeof body?.reasoning_effort === "string" ? body.reasoning_effort : "";
+    if (ef && EFFORTS.has(ef)) effort = ef;
+  }
 
   // ── Entitlement (build-your-plan) enforcement ──────────────────────────
   // Only active once ENFORCE_MODULES is turned on (paid launch). A request the
@@ -287,31 +321,52 @@ Deno.serve(async (req) => {
   }
 
   // ── 6. Call OpenAI (non-streaming; the client synthesizes SSE) ─────────
-  // Graceful fallback: on a low-tier / unfunded account gpt-4o has a very small
-  // per-minute limit and returns "Request too large". If that happens we retry
-  // once on gpt-4o-mini (much higher limit, cheaper) so the student still gets an
-  // answer. On a funded account gpt-4o is used normally.
+  // v24.58 — NO SILENT DOWNGRADE. We used to retry a rate-limited gpt-4o call on
+  // gpt-4o-mini, which quietly handed students a weaker model's answer. Now a
+  // rate limit gets ONE short wait + retry on the SAME model, then an honest
+  // "busy" error. Reasoning models get max_completion_tokens with headroom for
+  // the hidden thinking (the visible answer is still bounded by the prompt).
   const maxTok = Math.min(Number(body?.max_tokens) || 1024, MAX_OUTPUT_TOKENS);
+  const dropped = new Set<string>();   // optional params the API said it doesn't take
   async function callModel(useModel: string) {
-    const payload: any = { model: useModel, messages, max_tokens: maxTok };
-    if (typeof body?.temperature === "number") payload.temperature = body.temperature;
-    if (body?.response_format) payload.response_format = body.response_format;
+    const payload: any = { model: useModel, messages };
+    if (isReasoningModel(useModel)) {
+      payload.max_completion_tokens = Math.min(maxTok * 4 + 1000, 8000);
+      if (!dropped.has("reasoning_effort")) payload.reasoning_effort = effort;
+    } else {
+      payload.max_tokens = maxTok;
+      if (typeof body?.temperature === "number") payload.temperature = body.temperature;
+    }
+    if (body?.response_format && !dropped.has("response_format")) payload.response_format = body.response_format;
     const r = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${OPENAI_KEY}` },
       body: JSON.stringify(payload),
     });
-    return { r, d: await r.json() };
+    return { r, d: await r.json().catch(() => ({})) };
   }
   let content = "";
   try {
     let { r, d } = await callModel(model);
-    if (!r.ok && model !== "gpt-4o-mini" &&
-        /too large|tokens per min|rate limit|TPM|quota|429|413/i.test(JSON.stringify(d || {}))) {
-      ({ r, d } = await callModel("gpt-4o-mini")); // retry on the higher-limit model
+    // An optional param this model rejects (e.g. a reasoning_effort value) →
+    // drop just that param and try again (max twice).
+    for (let i = 0; i < 2 && !r.ok && r.status === 400; i++) {
+      const msg = String(d?.error?.message ?? "");
+      const p = String(d?.error?.param ?? "") || ((/reasoning_effort|response_format/.exec(msg) || [""])[0]);
+      if ((p !== "reasoning_effort" && p !== "response_format") || dropped.has(p)) break;
+      dropped.add(p);
+      ({ r, d } = await callModel(model));
+    }
+    if (!r.ok && /tokens per min|rate limit|TPM|429/i.test(JSON.stringify(d || {}))) {
+      await new Promise((res) => setTimeout(res, 1500));
+      ({ r, d } = await callModel(model));            // same model, one retry
+      if (!r.ok) return json({ error: "NEXUS AI is busy right now — try again in a few seconds.", reason: "busy" }, 503);
     }
     if (!r.ok) return json({ error: d?.error?.message ?? "AI provider error." }, 502);
     content = d?.choices?.[0]?.message?.content ?? "";
+    if (!content && d?.choices?.[0]?.finish_reason === "length") {
+      return json({ error: "That one needed more thinking room than allowed — try asking a smaller part.", reason: "length" }, 502);
+    }
   } catch {
     return json({ error: "AI request failed." }, 502);
   }
@@ -326,5 +381,5 @@ Deno.serve(async (req) => {
     }
   }
 
-  return json({ content, used: gate?.month ?? null, limit: monthlyLimit });
+  return json({ content, used: gate?.month ?? null, limit: monthlyLimit, model });
 });
