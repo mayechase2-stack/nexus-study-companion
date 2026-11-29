@@ -23002,6 +23002,11 @@ async function _nxMathTabCheck(output, problemText, answerHtml) {
             // A word problem the calculator can't set up itself: the extractor's expression is
             // only ONE reading of the words, so it may confirm (green) but never overrule.
             if (r && r.ok === false && isExpr && wordy) return;
+            // v24.60 — "all real numbers" / "no solution": the extraction step sometimes loses
+            // the tutor's wording. If the TUTOR'S OWN TEXT says exactly what the calculator
+            // found, it's right — never flag it.
+            if (r && r.ok === false && r.truth === 'All real numbers' && /\b(all|every|any) real numbers?\b|infinitely many solutions|true for (all|every|any) (values?|real|x|number)|identity/i.test(plain)) r.ok = true;
+            if (r && r.ok === false && r.truth === 'No solution' && /\bno (real )?solutions?\b|never true|no value of|has no solution/i.test(plain)) r.ok = true;
         }
         if (!r || r.skip || r.ok === null || !output.isConnected) return;
         var old = output.querySelector(':scope > .nx-mathcheck'); if (old) old.remove();
@@ -26455,6 +26460,7 @@ const UPDATE_LOG = [
         tagColor: '#55efc4',
         changes: [
             'FIXED: RIGHT ANSWERS MARKED WRONG — The calculator check flagged two correct answers in our accuracy test. It misread the mixed number "1 7/12" (= 19/12) as 7/12. It also didn\'t recognize "every real number is a solution" as the same answer as "all real numbers". Both now check out green.',
+            'DOUBLE-CHECKED WORDING — Before calling an "all real numbers" or "no solution" answer wrong, the check now also reads how the tutor actually worded it, so a right answer phrased differently is never flagged.',
             'ACCURACY TEST RESULTS — On the new AI models, NEXUS got 98 of 102 test questions right. Checked by hand, the other 4 were right answers our grader misread, plus one multiple-choice answer that gave the numbers without naming the letter.',
         ]
     },
