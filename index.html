@@ -37,7 +37,7 @@
     <meta name="apple-mobile-web-app-title" content="NEXUS">
     <link rel="manifest" href="manifest.json">
     <title>NEXUS &mdash; AI Tutor &amp; Study Companion (Grade 9 through College)</title>
-    <link rel="stylesheet" href="style.css?v=20261129v345">
+    <link rel="stylesheet" href="style.css?v=20261129v346">
     <!-- v17.0 — accessibility pass: keyboard focus rings + reduced-motion support -->
     <style>
         :focus-visible { outline: 2px solid var(--accent, #00CEC9) !important; outline-offset: 2px; border-radius: 4px; }
@@ -2659,217 +2659,11 @@
                     </div>
                 </div>
 
-                <!-- Panel: Library — v12.7 Knowledge Hub rework -->
-                <div id="eng-panel-library" class="eng-panel">
-                    <!-- Hero banner -->
-                    <div style="background:linear-gradient(135deg, rgba(108,92,231,0.18), rgba(237,100,166,0.1)); border:1px solid rgba(237,100,166,0.35); border-radius:14px; padding:18px 22px; margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                        <div>
-                            <div style="font-size:0.68rem;color:#ed64a6;font-weight:700;letter-spacing:2px;margin-bottom:4px;"><i class="ph ph-books"></i> KNOWLEDGE HUB</div>
-                            <h2 style="margin:0;color:white;font-size:1.35rem;">Literary Library</h2>
-                            <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.84rem;">Search, save, and deep-dive any book with AI analysis.</p>
-                        </div>
-                        <div style="display:flex;gap:10px;align-items:center;">
-                            <div id="lib-shelf-count" style="background:rgba(237,100,166,0.15);border:1px solid rgba(237,100,166,0.3);border-radius:8px;padding:6px 12px;font-size:0.8rem;color:#ed64a6;font-weight:600;cursor:pointer;" onclick="switchLibTab('shelf')"><i class="ph ph-bookmarks"></i> <span id="lib-shelf-num">0</span> saved</div>
-                        </div>
-                    </div>
-
-                    <!-- Library tabs: Search | My Shelf | Discover -->
-                    <div style="display:flex;gap:4px;margin-bottom:16px;background:rgba(0,0,0,0.2);border-radius:10px;padding:4px;">
-                        <button id="lib-tab-search" onclick="switchLibTab('search')" style="flex:1;padding:8px 0;background:rgba(237,100,166,0.18);border:1px solid rgba(237,100,166,0.35);border-radius:7px;color:white;font-size:0.84rem;font-weight:600;cursor:pointer;"><i class="ph ph-magnifying-glass"></i> Search</button>
-                        <button id="lib-tab-discover" onclick="switchLibTab('discover')" style="flex:1;padding:8px 0;background:transparent;border:1px solid transparent;border-radius:7px;color:var(--text-muted);font-size:0.84rem;font-weight:600;cursor:pointer;"><i class="ph ph-compass"></i> Discover</button>
-                        <button id="lib-tab-shelf" onclick="switchLibTab('shelf')" style="flex:1;padding:8px 0;background:transparent;border:1px solid transparent;border-radius:7px;color:var(--text-muted);font-size:0.84rem;font-weight:600;cursor:pointer;"><i class="ph ph-bookmarks"></i> My Shelf</button>
-                    </div>
-
-                    <!-- Search tab -->
-                    <div id="lib-pane-search">
-                        <div class="library-search" style="margin-bottom:12px;">
-                            <input id="book-search-input" type="text" placeholder="Search for any book, author, or topic..."
-                                onkeydown="if(event.key==='Enter') searchBooks()">
-                            <button class="btn-primary" onclick="searchBooks()"><i class="ph ph-magnifying-glass"></i> Search</button>
-                        </div>
-                        <div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px;">
-                            <button class="lib-cat-btn" onclick="libQuickSearch('Shakespeare')" style="padding:6px 12px;background:rgba(237,100,166,0.1);border:1px solid rgba(237,100,166,0.3);border-radius:20px;color:white;font-size:0.8rem;cursor:pointer;font-weight:600;">🎭 Shakespeare</button>
-                            <button class="lib-cat-btn" onclick="libQuickSearch('American Classics')" style="padding:6px 12px;background:rgba(237,100,166,0.1);border:1px solid rgba(237,100,166,0.3);border-radius:20px;color:white;font-size:0.8rem;cursor:pointer;font-weight:600;">🇺🇸 American Classics</button>
-                            <button class="lib-cat-btn" onclick="libQuickSearch('Dystopia fiction')" style="padding:6px 12px;background:rgba(237,100,166,0.1);border:1px solid rgba(237,100,166,0.3);border-radius:20px;color:white;font-size:0.8rem;cursor:pointer;font-weight:600;">🏚️ Dystopia</button>
-                            <button class="lib-cat-btn" onclick="libQuickSearch('Modernism literature')" style="padding:6px 12px;background:rgba(237,100,166,0.1);border:1px solid rgba(237,100,166,0.3);border-radius:20px;color:white;font-size:0.8rem;cursor:pointer;font-weight:600;">📰 Modernism</button>
-                            <button class="lib-cat-btn" onclick="libQuickSearch('Poetry anthology')" style="padding:6px 12px;background:rgba(237,100,166,0.1);border:1px solid rgba(237,100,166,0.3);border-radius:20px;color:white;font-size:0.8rem;cursor:pointer;font-weight:600;">📜 Poetry</button>
-                            <button class="lib-cat-btn" onclick="libQuickSearch('Fantasy novel')" style="padding:6px 12px;background:rgba(237,100,166,0.1);border:1px solid rgba(237,100,166,0.3);border-radius:20px;color:white;font-size:0.8rem;cursor:pointer;font-weight:600;">🧙 Fantasy</button>
-                            <button class="lib-cat-btn" onclick="libQuickSearch('Greek mythology')" style="padding:6px 12px;background:rgba(237,100,166,0.1);border:1px solid rgba(237,100,166,0.3);border-radius:20px;color:white;font-size:0.8rem;cursor:pointer;font-weight:600;">⚡ Greek Mythology</button>
-                            <button class="lib-cat-btn" onclick="libQuickSearch('Science fiction')" style="padding:6px 12px;background:rgba(237,100,166,0.1);border:1px solid rgba(237,100,166,0.3);border-radius:20px;color:white;font-size:0.8rem;cursor:pointer;font-weight:600;">🚀 Sci-Fi</button>
-                        </div>
-                        <div id="book-grid" class="book-grid"></div>
-                    </div>
-
-                    <!-- Discover tab: curated collections -->
-                    <div id="lib-pane-discover" style="display:none;">
-                        <div id="lib-discover-content"><!-- rendered by renderLibDiscover() --></div>
-                    </div>
-
-                    <!-- My Shelf tab -->
-                    <div id="lib-pane-shelf" style="display:none;">
-                        <div id="lib-shelf-content"><!-- rendered by renderLibShelf() --></div>
-                    </div>
-
-                    <!-- Book Reader (shared across tabs) -->
-                    <div id="book-reader" class="book-reader">
-                        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;gap:10px;">
-                            <h3 id="book-reader-title" style="margin:0;flex:1;min-width:0;">Book Title</h3>
-                            <div style="display:flex;gap:8px;flex-shrink:0;">
-                                <button id="lib-save-btn" onclick="toggleSaveBook()" title="Save to My Shelf" style="background:rgba(237,100,166,0.12);border:1px solid rgba(237,100,166,0.3);border-radius:8px;padding:7px 12px;cursor:pointer;color:#ed64a6;font-size:0.82rem;"><i class="ph ph-bookmark-simple"></i> Save</button>
-                                <button class="btn-icon" onclick="closeBookReader()"><i class="ph ph-x"></i></button>
-                            </div>
-                        </div>
-                        <div id="book-reader-content"></div>
-                        <!-- AI Action grid -->
-                        <div style="margin-top:20px;border-top:1px solid var(--glass-border);padding-top:16px;">
-                            <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:10px;font-weight:600;letter-spacing:0.5px;">AI ANALYSIS TOOLS</p>
-                            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-bottom:14px;">
-                                <button class="btn-secondary" onclick="analyzeBook('summary')" style="display:flex;align-items:center;gap:6px;padding:9px 12px;font-size:0.82rem;"><i class="ph ph-article"></i> Full Summary</button>
-                                <button class="btn-secondary" onclick="analyzeBook('themes')" style="display:flex;align-items:center;gap:6px;padding:9px 12px;font-size:0.82rem;"><i class="ph ph-lightbulb"></i> Key Themes</button>
-                                <button class="btn-secondary" onclick="analyzeBook('characters')" style="display:flex;align-items:center;gap:6px;padding:9px 12px;font-size:0.82rem;"><i class="ph ph-users-three"></i> Characters</button>
-                                <button class="btn-secondary" onclick="analyzeBook('quotes')" style="display:flex;align-items:center;gap:6px;padding:9px 12px;font-size:0.82rem;"><i class="ph ph-quotes"></i> Key Quotes</button>
-                                <button class="btn-secondary" onclick="analyzeBook('essay-prompts')" style="display:flex;align-items:center;gap:6px;padding:9px 12px;font-size:0.82rem;"><i class="ph ph-pencil-line"></i> Essay Prompts</button>
-                                <button class="btn-secondary" onclick="analyzeBook('discussion')" style="display:flex;align-items:center;gap:6px;padding:9px 12px;font-size:0.82rem;"><i class="ph ph-chats"></i> Discussion Qs</button>
-                            </div>
-                            <!-- Passage analysis -->
-                            <div style="background:rgba(0,0,0,0.15);border:1px solid var(--glass-border);border-radius:8px;padding:12px;">
-                                <p style="font-size:0.78rem;color:var(--text-muted);margin:0 0 8px;font-weight:600;letter-spacing:0.5px;">ANALYZE A PASSAGE</p>
-                                <textarea id="book-passage-input" placeholder="Paste a passage from the book here, then click Analyze..." style="width:100%;min-height:80px;background:rgba(0,0,0,0.2);border:1px solid var(--glass-border);border-radius:6px;color:white;padding:10px;resize:vertical;outline:none;font-size:0.88rem;box-sizing:border-box;"></textarea>
-                                <button class="btn-primary" onclick="summarizeBookPassage()" style="margin-top:8px;font-size:0.83rem;"><i class="ph ph-text-align-left"></i> Analyze Passage</button>
-                            </div>
-                        </div>
-                        <div id="book-summary-output" class="ai-response-block hidden" style="margin-top:12px;"></div>
-                    </div>
-                </div>
-
-                <!-- Panel: Reading Comprehension Sprint (v10.6 — replaces WPM Game) -->
-                <div id="eng-panel-sprint" class="eng-panel">
-                    <div style="background:linear-gradient(135deg, rgba(108,92,231,0.15), rgba(0,206,201,0.08)); border:1px solid rgba(108,92,231,0.3); border-radius:14px; padding:18px 22px; margin-bottom:18px;">
-                        <div style="font-size:0.7rem;color:#a29bfe;font-weight:700;letter-spacing:2px;margin-bottom:4px;">READING SPRINT</div>
-                        <h2 style="margin:0;color:white;font-size:1.4rem;">Read fast. Comprehend faster.</h2>
-                        <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.85rem;">Paste any passage (an article, a textbook chapter, an essay). NEXUS times your read, then quizzes you on 5 questions. Score = accuracy × speed. Credits scale with score.</p>
-                    </div>
-
-                    <!-- Setup screen -->
-                    <div id="sprint-setup">
-                        <div class="glass-panel" style="padding:18px;margin-bottom:14px;">
-                            <strong style="color:white;display:block;margin-bottom:8px;">1. Paste your passage</strong>
-                            <textarea id="sprint-passage" placeholder="Paste a passage here — 2 to 6 paragraphs works best..."
-                                style="width:100%;min-height:160px;padding:12px;background:rgba(0,0,0,0.4);border:1px solid var(--glass-border);border-radius:8px;color:white;font-size:0.92rem;line-height:1.55;outline:none;resize:vertical;"></textarea>
-                            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-                                <button class="btn-secondary" style="font-size:0.78rem;" onclick="loadSprintSample('article')"><i class="ph ph-newspaper"></i> Sample article</button>
-                                <button class="btn-secondary" style="font-size:0.78rem;" onclick="loadSprintSample('science')"><i class="ph ph-flask"></i> Sample science</button>
-                                <button class="btn-secondary" style="font-size:0.78rem;" onclick="loadSprintSample('history')"><i class="ph ph-scroll"></i> Sample history</button>
-                            </div>
-                        </div>
-                        <div class="glass-panel" style="padding:18px;margin-bottom:14px;">
-                            <strong style="color:white;display:block;margin-bottom:10px;">2. Pick difficulty</strong>
-                            <select id="sprint-difficulty" style="width:200px;padding:10px;background:rgba(0,0,0,0.4);border:1px solid var(--glass-border);border-radius:8px;color:white;outline:none;">
-                                <option value="easy">Easy — recall questions</option>
-                                <option value="normal" selected>Normal — mix of recall + inference</option>
-                                <option value="hard">Hard — inference + analysis only</option>
-                            </select>
-                        </div>
-                        <button class="btn-primary" style="width:100%;padding:14px;font-size:1rem;" onclick="startReadingSprint()">
-                            <i class="ph ph-play"></i> Start Sprint
-                        </button>
-                    </div>
-
-                    <!-- Reading screen -->
-                    <div id="sprint-reading" class="hidden" style="margin-top:8px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                            <div><span style="color:var(--text-muted);font-size:0.78rem;">READING TIME</span>
-                                <div id="sprint-timer" style="font-size:1.6rem;color:var(--accent);font-weight:800;font-family:monospace;">0.0s</div>
-                            </div>
-                            <button class="btn-primary" onclick="finishReadingSprint()">
-                                <i class="ph ph-check"></i> Done — Quiz me
-                            </button>
-                        </div>
-                        <div id="sprint-passage-display" class="glass-panel" style="padding:20px;font-size:1rem;line-height:1.75;color:#e0e4ec;max-height:60vh;overflow-y:auto;"></div>
-                    </div>
-
-                    <!-- Quiz screen -->
-                    <div id="sprint-quiz" class="hidden" style="margin-top:8px;">
-                        <div id="sprint-quiz-content"></div>
-                    </div>
-
-                    <!-- Result screen -->
-                    <div id="sprint-result" class="hidden" style="margin-top:8px;text-align:center;padding:30px;">
-                        <i class="ph ph-medal" style="font-size:3rem;color:#FFD700;display:block;margin-bottom:10px;"></i>
-                        <div style="font-size:0.78rem;color:var(--text-muted);letter-spacing:1.5px;">YOUR SCORE</div>
-                        <div id="sprint-final-score" style="font-size:3rem;font-weight:800;color:white;margin:8px 0;">0</div>
-                        <div id="sprint-final-breakdown" style="color:var(--text-muted);font-size:0.9rem;margin-bottom:14px;"></div>
-                        <div id="sprint-credits-earned" style="font-size:1.1rem;color:#00b894;font-weight:700;margin-bottom:24px;"></div>
-                        <div style="display:flex;gap:12px;justify-content:center;">
-                            <button class="btn-primary" onclick="resetReadingSprint()"><i class="ph ph-arrow-counter-clockwise"></i> New Sprint</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Panel: Dictionary -->
-                <div id="eng-panel-dictionary" class="eng-panel">
-                    <!-- Hero header -->
-                    <div style="background:linear-gradient(135deg, rgba(108,92,231,0.15), rgba(0,206,201,0.08)); border:1px solid rgba(108,92,231,0.3); border-radius:14px; padding:18px 22px; margin-bottom:18px; display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-                        <div>
-                            <div style="font-size:0.7rem;color:#a29bfe;font-weight:700;letter-spacing:2px;margin-bottom:4px;">DICTIONARY</div>
-                            <h2 style="margin:0;color:white;font-size:1.4rem;">Look up any word, save your favorites</h2>
-                            <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.85rem;">Definitions, phonetics, synonyms, etymology — and earn credits with the synonym challenge.</p>
-                        </div>
-                        <div style="text-align:right;min-width:140px;">
-                            <div style="font-size:0.7rem;color:var(--text-muted);font-weight:700;letter-spacing:1px;">SAVED WORDS</div>
-                            <div id="dict-saved-count" style="font-size:1.6rem;color:#00cec9;font-weight:800;">0</div>
-                            <div style="display:flex;gap:6px;margin-top:4px;justify-content:flex-end;">
-                                <button class="btn-secondary" style="font-size:0.74rem;padding:5px 10px;" onclick="showSavedWords()"><i class="ph ph-bookmark-simple"></i> View</button>
-                                <button class="btn-secondary" style="font-size:0.74rem;padding:5px 10px;" onclick="openDictionaryBrowse()"><i class="ph ph-list-magnifying-glass"></i> A–Z</button>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="dict-search">
-                        <input id="dict-word-input" type="text" placeholder="Enter any word..."
-                            onkeydown="if(event.key==='Enter') lookupWord()">
-                        <button class="btn-primary" onclick="lookupWord()"><i class="ph ph-magnifying-glass"></i> Look
-                            Up</button>
-                    </div>
-                    <!-- Saved Words drawer -->
-                    <div id="dict-saved-drawer" style="display:none;background:rgba(0,206,201,0.05);border:1px solid rgba(0,206,201,0.2);border-radius:10px;padding:14px;margin-top:12px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                            <h4 style="margin:0;color:#00cec9;"><i class="ph ph-bookmark-simple"></i> Your Saved Words</h4>
-                            <button class="btn-icon" onclick="document.getElementById('dict-saved-drawer').style.display='none'"><i class="ph ph-x"></i></button>
-                        </div>
-                        <div id="dict-saved-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;"></div>
-                    </div>
-                    <div id="dict-loading" class="hidden"
-                        style="text-align:center;padding:20px;color:var(--text-muted);"><i class="ph ph-spinner ph-spin"
-                            style="font-size:1.5rem;"></i></div>
-                    <div id="dict-output" class="hidden">
-                        <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;">
-                            <div>
-                                <h2 id="dict-word-heading" style="color:white;font-size:2rem;margin-bottom:4px;"></h2>
-                                <span id="dict-phonetic" style="color:var(--text-muted);font-style:italic;"></span>
-                            </div>
-                            <button class="btn-secondary" id="save-word-btn" onclick="saveWordToVocab()">
-                                <i class="ph ph-bookmark-simple"></i> Save Word
-                            </button>
-                        </div>
-                        <div id="definition-cards" class="definition-cards"></div>
-                        <div id="synonym-challenge" class="synonym-challenge hidden">
-                            <h4><i class="ph ph-lightbulb"></i> Synonym Challenge — Earn 5 Credits!</h4>
-                            <p id="synonym-question" style="color:#ccc;font-size:0.9rem;margin-bottom:12px;"></p>
-                            <div id="synonym-options" class="synonym-options"></div>
-                            <div id="synonym-cooldown" class="hidden"
-                                style="margin-top:10px;font-size:0.85rem;color:var(--text-muted);"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Panel: Citations — moved from Tools tab v14.0 -->
-                <div id="eng-panel-citation" class="eng-panel">
-                    <div class="glass-panel" style="padding:20px;">
-                        <h3 style="margin:0 0 4px;color:white;"><i class="ph ph-quotes" style="color:#fdcb6e;"></i> Citation Generator</h3>
-                        <p style="margin:0 0 16px;font-size:0.85rem;color:var(--text-muted);">Generate MLA, APA, and Chicago citations instantly.</p>
-                        <div id="citation-panel"></div>
-                    </div>
-                </div>
+                <!-- v24.62 — Library / Reading Sprint / Dictionary / Citations rebuilt (rendered by NxLib, NxSprint, NxDict, NxCite) -->
+                <div id="eng-panel-library" class="eng-panel"><div id="nxl-root"></div></div>
+                <div id="eng-panel-sprint" class="eng-panel"><div id="nxs-root"></div></div>
+                <div id="eng-panel-dictionary" class="eng-panel"><div id="nxd-root"></div></div>
+                <div id="eng-panel-citation" class="eng-panel"><div id="nxc-root"></div></div>
 
                 <!-- v16.5 — Debate Practice moved out of English Aid to the Command Center -->
 
@@ -5441,7 +5235,7 @@ if __name__ == '__main__':
         </div>
     </div>
 
-    <script src="script.js?v=20261129v345"></script>
+    <script src="script.js?v=20261129v346"></script>
     <!-- v16.5 — register the PWA service worker (installable + offline) -->
     <script>
         if ('serviceWorker' in navigator) {

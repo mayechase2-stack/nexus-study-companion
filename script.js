@@ -10878,7 +10878,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.61';
+const NEXUS_CURRENT_VERSION = 'v24.62';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -26454,6 +26454,21 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // ============================================
 const UPDATE_LOG = [
     {
+        version: 'v24.62',
+        date: 'November 29, 2026',
+        tag: 'ENGLISH AID, ALL NEW',
+        tagColor: '#a29bfe',
+        changes: [
+            'LIBRARY, REBUILT — Search on the left, and the book you pick opens on the right: cover, details, Save to shelf, and one-tap Summary, Themes, Characters, Key quotes, Essay prompts and Discussion questions. The answer appears right under them in easy-to-read text. New: ask any question about the book, or paste a passage to have it analyzed. Answers are told never to make up plot points or quotes, and to say so if they don\'t know a book well.',
+            'READING SPRINT, REBUILT — Clear steps: pick a passage, read, quiz, results. The passage reads like a page in a book, and the results review every question with the right answer, why it\'s right, and the sentence from the passage that proves it. NEW ACCURACY CHECK: a second, separate pass answers the questions without seeing the answer key, and any question where the two disagree is thrown out.',
+            'FAIR SPRINT SCORING — Tapping "Done" without actually reading (over 700 words per minute) no longer earns a speed bonus or credits. Credits are earned once per passage; repeats are practice.',
+            'DICTIONARY, REBUILT — One big search bar. The word shows with its pronunciation and a 🔊 button to hear it, definitions grouped by part of speech, examples, and synonyms and opposites you can tap to look up. Your saved words and recent lookups sit to the side, plus a Word of the Day.',
+            'FIXED: SYNONYM CHALLENGE HAD TWO RIGHT ANSWERS — It used other synonyms as the "wrong" choices, so "luck" and "chance" could both show up and only one counted. Now there\'s exactly one right answer. Credits are earned once per word.',
+            'CITATIONS, REBUILT AND CORRECTED — Your citation builds itself as you type, in MLA 9, APA 7 or Chicago, shown the way it looks on paper. Titles are now in real italics; the old version printed *asterisks* and put book titles in quotes. Author names are formatted correctly for each style ("Lee, H." for APA, "et al." for 3+ authors in MLA). "Add to my list" builds an alphabetized Works Cited, References or Bibliography you can copy in one tap.',
+            'FIXED: ISBN AUTO-FILL USED THE WRONG EDITION — Entering an ISBN now fills in the exact edition you hold (publisher, year, city). Before, it mixed in other editions\' details, like a 1960 date for a 2006 paperback.',
+        ]
+    },
+    {
         version: 'v24.61',
         date: 'November 29, 2026',
         tag: 'NEW ENGLISH AID',
@@ -38589,3 +38604,611 @@ window.englishAction = function (type) {
 };
 window.openEnglishPrompt = function () { NxEng.open('write'); };
 window.openEssayGrader = function (seed) { NxEng.open('grade', seed ? { text: String(seed) } : null); };
+
+// ════════════════════════════════════════════════════════════════════
+// v24.62 — ENGLISH AID, PART 2: Library · Reading Sprint · Dictionary ·
+// Citations rebuilt on the Writing Studio look (Chase: "i wanna change where
+// the answer is, i want the answer to be more readable … new look").
+// Same pattern everywhere: what you pick/type on the LEFT, the answer in a
+// readable card on the RIGHT (stacked on phones, scrolled into view).
+// ════════════════════════════════════════════════════════════════════
+var NxUI = {
+    esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); },
+    plain: function (h) { return String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|li|h\d|blockquote)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\n{3,}/g, '\n\n').trim(); },
+    reveal: function (el) { if (!el) return; var r = el.getBoundingClientRect(); if (r.top < 0 || r.top > window.innerHeight * 0.65) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+    copy: function (text, html) {
+        try {
+            if (html && window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+                return navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]).then(function () { showToast('Copied.', 'success', 1600); }, function () { NxUI.copy(text); });
+            }
+            navigator.clipboard.writeText(text).then(function () { showToast('Copied.', 'success', 1600); }, fallback);
+        } catch (_) { fallback(); }
+        function fallback() { var x = document.createElement('textarea'); x.value = text; document.body.appendChild(x); x.select(); try { document.execCommand('copy'); showToast('Copied.', 'success', 1600); } catch (_) {} x.remove(); }
+    },
+    chat: async function (messages, o) {
+        o = o || {};
+        var key = (typeof getApiKey === 'function') ? getApiKey() : '';
+        if (!key) throw new Error('Sign in to use NEXUS AI.');
+        var body = { model: o.model || 'gpt-4o', messages: messages, max_tokens: o.max_tokens || 2500 };
+        if (typeof o.temperature === 'number') body.temperature = o.temperature;
+        if (o.json) body.response_format = { type: 'json_object' };
+        var res = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key }, body: JSON.stringify(body) });
+        var d = await res.json().catch(function () { return {}; });
+        if (!res.ok || d.error) throw new Error((d.error && (d.error.message || d.error)) || ('AI error (' + res.status + ')'));
+        var c = (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
+        if (!c.trim()) throw new Error('The AI came back empty — try again.');
+        return c.replace(/^```(?:html|json)?\s*/i, '').replace(/```\s*$/i, '');
+    },
+    html: function (h) { h = typeof convertMarkdownLeaks === 'function' ? convertMarkdownLeaks(h) : h; return typeof sanitizeHTML === 'function' ? sanitizeHTML(h) : NxUI.esc(h); },
+    busy: function (msg) { return '<div class="nxe-busy"><i class="ph ph-spinner ph-spin"></i> ' + NxUI.esc(msg) + '</div>'; },
+    err: function (e) { return '<div class="nxe-err"><i class="ph ph-warning-circle"></i> ' + NxUI.esc((e && e.message) || e) + '</div>'; },
+    empty: function (icon, title, sub) { return '<div class="nxe-empty"><i class="ph ' + icon + '"></i><div>' + NxUI.esc(title) + '</div>' + (sub ? '<small>' + NxUI.esc(sub) + '</small>' : '') + '</div>'; },
+    paid: function () { if (typeof hasPaid === 'function' && !hasPaid()) { if (typeof openPaymentModal === 'function') openPaymentModal('access'); return false; } return true; },
+    head: function (icon, title, sub) { return '<div class="nxp-head"><h2><i class="ph ' + icon + '"></i> ' + NxUI.esc(title) + '</h2><p>' + NxUI.esc(sub) + '</p></div>'; }
+};
+window.NxUI = NxUI;
+
+// ───────────────────────────── LIBRARY ─────────────────────────────
+var NxLib = (function () {
+    var E = NxUI.esc, S = { tab: 'search', results: [], book: null, answers: {}, mode: null, q: '' };
+    var MODES = [
+        ['summary', 'ph-article', 'Summary'], ['themes', 'ph-lightbulb', 'Themes'], ['characters', 'ph-users-three', 'Characters'],
+        ['quotes', 'ph-quotes', 'Key quotes'], ['essay', 'ph-pencil-line', 'Essay prompts'], ['discussion', 'ph-chats', 'Discussion Qs']
+    ];
+    var TRUTH = ' ACCURACY RULES: Only state what you actually know about this specific book. If you do not know it well (or it may be a different book with the same title), say so in one plain sentence instead of guessing. Never invent plot events, characters, or quotations.';
+    var PROMPT = {
+        summary: 'Summarize the book for a high-school student in clear HTML: <h3>Overview</h3><p>…</p><h3>What happens</h3><p>2–3 short paragraphs, beginning to end (spoilers OK, it is for studying)</p><h3>Why it matters</h3><p>…</p>',
+        themes: 'Explain the 4–5 major themes. For each: <h3>Theme name</h3><p>2–3 sentences on how the book develops it, naming the specific scenes or characters that show it.</p>',
+        characters: 'Describe the main characters (4–7). For each: <h3>Name — role</h3><p>personality, what they want, and how they change by the end.</p>',
+        quotes: 'List 5 important quotations. ONLY include lines you are confident are word-for-word from the book; if you are not certain of exact wording, write it as a paraphrase and label it "(paraphrase)". For each: <blockquote>quote</blockquote><p><strong>Who / when:</strong> … <strong>Why it matters:</strong> …</p>',
+        essay: 'Write 5 strong essay prompts a teacher might assign for this book (mix of analysis, theme, character, and comparison). Return <ol><li><strong>Prompt</strong> — one sentence on how to approach it.</li></ol>',
+        discussion: 'Write 6 discussion questions: 2 about what happens, 2 that need inference, 2 that ask for judgment. Return <ol><li>…</li></ol>'
+    };
+    function root() { return document.getElementById('nxl-root'); }
+    function shelf() { try { return JSON.parse(localStorage.getItem('lib_shelf') || '[]'); } catch (_) { return []; } }
+    function setShelf(l) { try { localStorage.setItem('lib_shelf', JSON.stringify(l)); } catch (_) {} }
+    function cover(id, size) { return id ? 'https://covers.openlibrary.org/b/id/' + encodeURIComponent(id) + '-' + (size || 'M') + '.jpg' : ''; }
+    function mount() {
+        var r = root(); if (!r || r._nx) { render(); return; } r._nx = 1;
+        r.innerHTML = '<div class="nxp-grid">'
+            + '<section class="nxe-card nxp-left">' + NxUI.head('ph-books', 'Library', 'Find any book, then get a summary, themes, characters and more — or ask your own question.')
+            + '<div class="nxp-search"><input id="book-search-input" type="search" placeholder="Search a title, author or topic…" onkeydown="if(event.key===\'Enter\')NxLib.search()"><button type="button" class="nxe-run" onclick="NxLib.search()"><i class="ph ph-magnifying-glass"></i> Search</button></div>'
+            + '<div class="nxp-seg" id="nxl-seg"></div><div id="nxl-list" class="nxl-list"></div></section>'
+            + '<section class="nxe-card nxp-right" id="nxl-book"></section></div>';
+        render();
+    }
+    function render() { renderSeg(); renderList(); renderBook(); }
+    function renderSeg() {
+        var el = document.getElementById('nxl-seg'); if (!el) return;
+        var n = shelf().length;
+        el.innerHTML = [['search', 'Results'], ['discover', 'Discover'], ['shelf', 'My shelf' + (n ? ' · ' + n : '')]].map(function (t) { return '<button type="button" class="' + (S.tab === t[0] ? 'on' : '') + '" onclick="NxLib.tab(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('');
+    }
+    function row(b) {
+        var c = b.coverId ? '<img src="' + cover(b.coverId, 'S') + '" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{textContent:\'📕\'}))">' : '<span>📕</span>';
+        var on = S.book && S.book.key === b.key ? ' on' : '';
+        return '<button type="button" class="nxl-row' + on + '" onclick="NxLib.open(' + E(JSON.stringify(b)).replace(/&quot;/g, '&quot;') + ')"><div class="nxl-cover">' + c + '</div><div class="nxl-meta"><b>' + E(b.title) + '</b><small>' + E(b.author || 'Unknown author') + (b.year ? ' · ' + E(b.year) : '') + '</small></div><i class="ph ph-caret-right"></i></button>';
+    }
+    function renderList() {
+        var el = document.getElementById('nxl-list'); if (!el) return;
+        if (S.tab === 'shelf') { var s = shelf(); el.innerHTML = s.length ? s.map(row).join('') : NxUI.empty('ph-bookmarks', 'Your shelf is empty', 'Open a book and tap Save to keep it here.'); return; }
+        if (S.tab === 'discover') {
+            var C = (typeof LIB_COLLECTIONS !== 'undefined' ? LIB_COLLECTIONS : []);
+            el.innerHTML = C.map(function (c) { return '<div class="nxl-col"><h4>' + E(c.icon) + ' ' + E(c.label) + '</h4><div class="nxl-chips">' + c.searches.map(function (q) { return '<button type="button" onclick="NxLib.quick(\'' + E(q.replace(/'/g, "\\'")) + '\')">' + E(q) + '</button>'; }).join('') + '</div></div>'; }).join('');
+            return;
+        }
+        if (S.loading) { el.innerHTML = NxUI.busy('Searching Open Library…'); return; }
+        if (S.error) { el.innerHTML = NxUI.err(S.error); return; }
+        if (!S.results.length) {
+            el.innerHTML = S.q ? NxUI.empty('ph-magnifying-glass', 'No books found', 'Try the author\'s last name, or fewer words.') : '<div class="nxl-chips nxl-start">' + ['To Kill a Mockingbird', 'The Great Gatsby', 'Of Mice and Men', 'Romeo and Juliet', 'Lord of the Flies', '1984', 'The Outsiders', 'Animal Farm'].map(function (q) { return '<button type="button" onclick="NxLib.quick(\'' + q + '\')">' + q + '</button>'; }).join('') + '</div>';
+            return;
+        }
+        el.innerHTML = S.results.map(row).join('');
+    }
+    function renderBook() {
+        var el = document.getElementById('nxl-book'); if (!el) return;
+        var b = S.book;
+        if (!b) { el.innerHTML = NxUI.empty('ph-book-open', 'Pick a book', 'Its details, and anything you ask about it, show up right here.'); return; }
+        var saved = shelf().some(function (x) { return x.key === b.key; });
+        var desc = b.loading ? NxUI.busy('Loading details…') : (b.desc ? '<div class="nxl-desc' + (b.more ? ' open' : '') + '">' + b.desc + '</div>' + (b.descLong ? '<button type="button" class="nxl-more" onclick="NxLib.more()">' + (b.more ? 'Show less' : 'Read more') + '</button>' : '') : '<p class="nxl-nodesc">No description on Open Library — the AI tools below still work from the title and author.</p>');
+        var a = S.mode ? S.answers[b.key + '|' + S.mode] : null;
+        var label = S.mode === 'ask' ? 'Your question' : S.mode === 'passage' ? 'Passage analysis' : (MODES.filter(function (m) { return m[0] === S.mode; })[0] || [0, 0, ''])[2];
+        el.innerHTML = '<div class="nxl-book-top">' + (b.coverId ? '<img class="nxl-big" src="' + cover(b.coverId, 'M') + '" alt="Cover of ' + E(b.title) + '" onerror="this.remove()">' : '<div class="nxl-big nxl-noc">📕</div>')
+            + '<div class="nxl-book-meta"><h3>' + E(b.title) + '</h3><p>' + E(b.author || 'Unknown author') + (b.year ? ' · first published ' + E(b.year) : '') + '</p>'
+            + '<button type="button" class="nxl-save' + (saved ? ' on' : '') + '" onclick="NxLib.save()"><i class="ph ph-bookmark-simple' + (saved ? '-fill' : '') + '"></i> ' + (saved ? 'Saved' : 'Save to shelf') + '</button></div></div>'
+            + desc
+            + '<div class="nxl-modes">' + MODES.map(function (m) { return '<button type="button" class="' + (S.mode === m[0] ? 'on' : '') + '" onclick="NxLib.ai(\'' + m[0] + '\')"><i class="ph ' + m[1] + '"></i> ' + m[2] + '</button>'; }).join('') + '</div>'
+            + '<div class="nxl-ask"><input id="nxl-ask-input" type="text" placeholder="Ask anything about this book…" onkeydown="if(event.key===\'Enter\')NxLib.ask()"><button type="button" onclick="NxLib.ask()" title="Ask"><i class="ph ph-paper-plane-tilt"></i></button></div>'
+            + '<details class="nxl-passage"' + (S.mode === 'passage' ? ' open' : '') + '><summary><i class="ph ph-text-align-left"></i> Analyze a passage from this book</summary><textarea id="book-passage-input" placeholder="Paste a passage…"></textarea><button type="button" class="nxe-run" onclick="NxLib.passage()"><i class="ph ph-sparkle"></i> Analyze passage</button></details>'
+            + '<div id="nxl-answer" class="nxl-answer">' + (a ? '<div class="nxl-answer-head"><h4>' + E(label) + '</h4><div class="nxe-out-actions"><button type="button" onclick="NxLib.copy()"><i class="ph ph-copy"></i> Copy</button><button type="button" onclick="NxLib.toNotebook()"><i class="ph ph-notebook"></i> Notebook</button></div></div>' + (a.busy ? NxUI.busy(a.busy) : a.err ? NxUI.err(a.err) : '<div class="nxe-doc">' + a.html + '</div>') : '') + '</div>';
+    }
+    async function search(q) {
+        var inp = document.getElementById('book-search-input');
+        q = (q != null ? q : (inp ? inp.value : '')).trim(); if (!q) { if (inp) inp.focus(); return; }
+        if (inp) inp.value = q;
+        S.q = q; S.tab = 'search'; S.loading = true; S.error = null; renderSeg(); renderList();
+        try {
+            var res = await fetch('https://openlibrary.org/search.json?q=' + encodeURIComponent(q) + '&limit=15&fields=key,title,author_name,cover_i,first_publish_year,edition_count');
+            var d = await res.json();
+            S.results = (d.docs || []).filter(function (x) { return x.key && x.title; }).map(function (x) { return { key: x.key, title: x.title, author: (x.author_name || [])[0] || '', coverId: x.cover_i || '', year: x.first_publish_year || '' }; });
+        } catch (e) { S.error = 'Couldn\'t reach Open Library — check your connection and try again.'; S.results = []; }
+        S.loading = false; renderList();
+    }
+    async function open(b) {
+        S.book = { key: b.key, title: b.title, author: b.author, coverId: b.coverId, year: b.year, loading: true }; S.mode = null;
+        window.openBookData = { key: b.key, title: b.title, author: b.author, coverId: b.coverId };
+        renderList(); renderBook(); NxUI.reveal(document.getElementById('nxl-book'));
+        var desc = '';
+        try {
+            var d = await (await fetch('https://openlibrary.org' + b.key + '.json')).json();
+            desc = typeof _normalizeOpenLibDescription === 'function' ? _normalizeOpenLibDescription(d.description) : (d.description && (d.description.value || d.description)) || '';
+            if (!S.book.year && d.first_publish_date) S.book.year = d.first_publish_date;
+        } catch (_) {}
+        if (S.book && S.book.key === b.key) {
+            S.book.loading = false; S.book.rawDesc = desc || '';
+            S.book.desc = desc ? (typeof _renderBookDescription === 'function' ? _renderBookDescription(desc) : '<p>' + E(desc) + '</p>') : '';
+            S.book.descLong = (desc || '').length > 420; window.openBookData.description = desc;
+            renderBook();
+        }
+    }
+    async function ai(mode, extra) {
+        if (!S.book || !NxUI.paid()) return;
+        var b = S.book, k = b.key + '|' + mode;
+        S.mode = mode;
+        if (S.answers[k] && !S.answers[k].err && !extra) { renderBook(); NxUI.reveal(document.getElementById('nxl-answer')); return; }
+        S.answers[k] = { busy: mode === 'ask' ? 'Thinking…' : mode === 'passage' ? 'Reading the passage…' : 'Writing…' }; renderBook(); NxUI.reveal(document.getElementById('nxl-answer'));
+        var ctx = 'BOOK: "' + b.title + '"' + (b.author ? ' by ' + b.author : '') + (b.year ? ' (first published ' + b.year + ')' : '') + (b.rawDesc ? '\nPUBLISHER DESCRIPTION (for identification): ' + String(b.rawDesc).slice(0, 1200) : '');
+        var sys, user;
+        if (mode === 'ask') { sys = 'You are a helpful English tutor answering a student\'s question about a book. Answer directly and clearly in 1–4 short paragraphs of clean HTML (<p>, <ul>, <strong>). Spoilers are fine.' + TRUTH; user = ctx + '\n\nQUESTION: ' + extra; }
+        else if (mode === 'passage') { sys = 'Analyze this passage from the book for a high-school student. Clean HTML: <h3>What it says</h3><p>plain-language meaning</p><h3>Tone & mood</h3><p>…</p><h3>Techniques</h3><ul><li>device — quoted words from the passage — its effect</li></ul><h3>Why it matters in the book</h3><p>…</p>. Only quote words that appear in the passage.' + TRUTH; user = ctx + '\n\nPASSAGE:\n' + extra; }
+        else { sys = 'You are an English teacher helping a student study a book. ' + PROMPT[mode] + ' No markdown.' + TRUTH; user = ctx; }
+        try {
+            var out = await NxUI.chat([{ role: 'system', content: sys }, { role: 'user', content: user }], { temperature: 0.3, max_tokens: 2500 });
+            S.answers[k] = { html: NxUI.html(out), text: NxUI.plain(out) };
+            try { if (typeof addToHistory === 'function') addToHistory('english', 'Library — ' + b.title + ': ' + (mode === 'ask' ? extra : mode), NxUI.plain(out).slice(0, 1400), null, { topic: 'English — ' + b.title }); } catch (_) {}
+        } catch (e) { S.answers[k] = { err: e.message || String(e) }; }
+        if (S.book && S.book.key === b.key && S.mode === mode) renderBook();
+    }
+    return {
+        mount: mount, search: search, open: open, ai: ai,
+        tab: function (t) { S.tab = t; renderSeg(); renderList(); },
+        quick: function (q) { search(q); },
+        more: function () { if (S.book) { S.book.more = !S.book.more; renderBook(); } },
+        ask: function () { var i = document.getElementById('nxl-ask-input'), q = i ? i.value.trim() : ''; if (!q) { if (i) i.focus(); return; } ai('ask', q); },
+        passage: function () { var i = document.getElementById('book-passage-input'), p = i ? i.value.trim() : ''; if (p.split(/\s+/).length < 5) { showToast('Paste a passage first.', 'warning'); if (i) i.focus(); return; } ai('passage', p); },
+        save: function () {
+            if (!S.book) return; var l = shelf(), i = l.findIndex(function (x) { return x.key === S.book.key; });
+            if (i >= 0) { l.splice(i, 1); showToast('Removed from your shelf.', 'info', 1800); }
+            else { l.unshift({ key: S.book.key, title: S.book.title, author: S.book.author, coverId: S.book.coverId, year: S.book.year, savedAt: Date.now() }); showToast('Saved to your shelf.', 'success', 1800); }
+            setShelf(l); renderSeg(); renderList(); renderBook();
+        },
+        copy: function () { var a = S.book && S.answers[S.book.key + '|' + S.mode]; if (a && a.text) NxUI.copy(a.text, a.html); },
+        toNotebook: function () { var a = S.book && S.answers[S.book.key + '|' + S.mode], nb = document.getElementById('notebook-area'); if (!a || !a.html || !nb) return; nb.innerHTML += '<p><strong>— Library · ' + E(S.book.title) + ', ' + new Date().toLocaleDateString() + '</strong></p>' + a.html; if (typeof saveNotebook === 'function') { try { saveNotebook(); } catch (_) {} } showToast('Sent to your Notebook.', 'success', 2200); },
+        state: S
+    };
+})();
+window.NxLib = NxLib;
+// legacy names used elsewhere
+window.searchBooks = function () { NxLib.search(); };
+window.libQuickSearch = function (q) { NxLib.search(q); };
+window.switchLibTab = function (t) { NxLib.tab(t === 'search' ? 'search' : t); };
+window.openBook = function (key, title, author, coverId) { NxLib.open({ key: key, title: title, author: author, coverId: coverId }); };
+window.analyzeBook = function (m) { NxLib.ai({ 'essay-prompts': 'essay' }[m] || m); };
+window._updateShelfCount = function () {};
+
+// ─────────────────────────── READING SPRINT ───────────────────────────
+var NxSprint = (function () {
+    var E = NxUI.esc, S = { step: 'setup', diff: 'normal', passage: '', qs: [], ans: [], t0: 0, secs: 0, timer: null, result: null };
+    function root() { return document.getElementById('nxs-root'); }
+    function wc(t) { return String(t || '').trim().split(/\s+/).filter(Boolean).length; }
+    function mount() { render(); }
+    function steps() {
+        var order = ['setup', 'reading', 'quiz', 'result'], names = ['Pick a passage', 'Read', 'Quiz', 'Results'], i = order.indexOf(S.step === 'loading' ? 'quiz' : S.step);
+        return '<ol class="nxs-steps">' + names.map(function (n, k) { return '<li class="' + (k < i ? 'done' : k === i ? 'on' : '') + '"><span>' + (k < i ? '<i class="ph ph-check"></i>' : k + 1) + '</span>' + n + '</li>'; }).join('') + '</ol>';
+    }
+    function render() {
+        var r = root(); if (!r) return;
+        var body = '';
+        if (S.step === 'setup') {
+            body = '<div class="nxp-grid">'
+                + '<section class="nxe-card">' + NxUI.head('ph-timer', 'Reading Sprint', 'Read a passage at your own pace, then answer 5 questions. Your score combines accuracy and reading speed.')
+                + '<textarea id="sprint-passage" class="nxe-text" placeholder="Paste a passage — 2 to 6 paragraphs works best.">' + E(S.passage) + '</textarea>'
+                + '<div class="nxe-in-foot"><button type="button" class="nxe-ghost" onclick="NxSprint.sample(\'article\')"><i class="ph ph-newspaper"></i> Article</button><button type="button" class="nxe-ghost" onclick="NxSprint.sample(\'science\')"><i class="ph ph-flask"></i> Science</button><button type="button" class="nxe-ghost" onclick="NxSprint.sample(\'history\')"><i class="ph ph-scroll"></i> History</button><span class="nxe-count" id="nxs-wc"></span></div></section>'
+                + '<section class="nxe-card">' + '<div class="nxp-head"><h2><i class="ph ph-sliders-horizontal"></i> Difficulty</h2><p>Pick how hard the questions should be.</p></div>'
+                + '<div class="nxs-diffs">' + [['easy', 'Easy', 'Recall — facts stated in the passage'], ['normal', 'Normal', 'Mix of recall and inference'], ['hard', 'Hard', 'Inference, author\'s purpose, word meaning']].map(function (d) { return '<button type="button" class="' + (S.diff === d[0] ? 'on' : '') + '" onclick="NxSprint.diff(\'' + d[0] + '\')"><b>' + d[1] + '</b><small>' + d[2] + '</small></button>'; }).join('') + '</div>'
+                + '<div class="nxs-how"><p><i class="ph ph-info"></i> The timer starts when you press Start and stops when you press <b>Done reading</b>. The passage hides during the quiz, just like a real test.</p></div>'
+                + '<button type="button" class="nxe-run nxs-go" onclick="NxSprint.start()"><i class="ph ph-play"></i> Start sprint</button></section></div>';
+        } else if (S.step === 'reading') {
+            body = '<section class="nxe-card nxs-read"><div class="nxs-bar"><div><small>READING TIME</small><b id="sprint-timer">0.0s</b></div><div><small>WORDS</small><b>' + wc(S.passage) + '</b></div><button type="button" class="nxe-run" onclick="NxSprint.done()"><i class="ph ph-check"></i> Done reading</button></div>'
+                + '<div class="nxs-text">' + S.passage.split(/\n\s*\n/).map(function (p) { return '<p>' + E(p.trim()) + '</p>'; }).join('') + '</div></section>';
+        } else if (S.step === 'loading') {
+            body = '<section class="nxe-card">' + NxUI.busy(S.loadMsg || 'Writing your questions…') + '</section>';
+        } else if (S.step === 'quiz') {
+            var answered = S.ans.filter(function (a) { return a != null; }).length;
+            body = '<section class="nxe-card"><div class="nxp-head"><h2><i class="ph ph-question"></i> Answer from memory</h2><p>' + answered + ' of ' + S.qs.length + ' answered</p></div>'
+                + S.qs.map(function (q, i) { return '<div class="nxs-q"><div class="nxs-qn">Question ' + (i + 1) + '</div><p>' + E(q.q) + '</p><div class="nxs-choices">' + q.choices.map(function (c, j) { return '<button type="button" class="' + (S.ans[i] === j ? 'on' : '') + '" onclick="NxSprint.pick(' + i + ',' + j + ')"><span>' + 'ABCD'[j] + '</span>' + E(c) + '</button>'; }).join('') + '</div></div>'; }).join('')
+                + '<button type="button" class="nxe-run nxs-go" onclick="NxSprint.submit()"' + (answered < S.qs.length ? ' disabled' : '') + '><i class="ph ph-check-circle"></i> Submit answers</button></section>';
+        } else if (S.step === 'result') {
+            var R = S.result;
+            body = '<div class="nxp-grid">'
+                + '<section class="nxe-card nxs-score"><div class="nxe-score" style="--c:' + (R.score >= 90 ? '#00b894' : R.score >= 60 ? '#00cec9' : '#fdcb6e') + '"><b>' + R.score + '</b><span>score</span></div>'
+                + '<div class="nxs-stats"><div><b>' + R.correct + '/' + S.qs.length + '</b><small>correct</small></div><div><b>' + R.wpm + '</b><small>words / min</small></div><div><b>' + R.secs + 's</b><small>reading time</small></div></div>'
+                + (R.credits ? '<p class="nxs-credit"><i class="ph ph-coin"></i> +' + R.credits + ' credits</p>' : '') + '<p class="nxs-tip">' + E(R.tip) + '</p>'
+                + '<div class="nxe-refine"><button type="button" onclick="NxSprint.again()"><i class="ph ph-arrow-counter-clockwise"></i> Same passage, new questions</button><button type="button" onclick="NxSprint.reset()"><i class="ph ph-plus"></i> New passage</button></div></section>'
+                + '<section class="nxe-card"><div class="nxp-head"><h2><i class="ph ph-list-checks"></i> Review</h2><p>See why each answer is right.</p></div>'
+                + S.qs.map(function (q, i) { var ok = S.ans[i] === q.correctIndex; return '<div class="nxs-rev ' + (ok ? 'ok' : 'no') + '"><div class="nxs-qn"><i class="ph ' + (ok ? 'ph-check-circle' : 'ph-x-circle') + '"></i> Question ' + (i + 1) + '</div><p>' + E(q.q) + '</p>' + (ok ? '' : '<div class="nxs-yours">Your answer: ' + E(q.choices[S.ans[i]]) + '</div>') + '<div class="nxs-right">Answer: <b>' + E(q.choices[q.correctIndex]) + '</b></div>' + (q.why ? '<small>' + E(q.why) + '</small>' : '') + (q.evidence ? '<blockquote>' + E(q.evidence) + '</blockquote>' : '') + '</div>'; }).join('') + '</section></div>';
+        }
+        r.innerHTML = steps() + body;
+        var ta = document.getElementById('sprint-passage');
+        if (ta) { var u = function () { S.passage = ta.value; var c = document.getElementById('nxs-wc'); if (c) { var n = wc(ta.value); c.textContent = n ? n + ' words' + (n < 30 ? ' — need at least 30' : '') : ''; } }; ta.addEventListener('input', u); u(); }
+    }
+    async function makeQuiz() {
+        S.step = 'loading'; S.loadMsg = 'Writing your questions…'; render();
+        var sys = 'You write reading-comprehension questions. Given a passage, return STRICT JSON: {"questions":[{"q":"question","choices":["A","B","C","D"],"correctIndex":0,"why":"one sentence explaining the answer","evidence":"the exact sentence from the passage that proves it"}]} with exactly 6 questions. Difficulty: ' + S.diff + ' (easy = facts stated directly; normal = 3 recall + 3 inference; hard = inference, author\'s purpose, meaning of a word in context). Every question must be answerable from the passage ALONE, with exactly one defensible answer. Distractors must be plausible but clearly wrong per the passage. Vary which letter is correct. "evidence" must be copied word-for-word from the passage.';
+        var d = JSON.parse(await NxUI.chat([{ role: 'system', content: sys }, { role: 'user', content: 'PASSAGE:\n\n' + S.passage }], { json: true, temperature: 0.4, max_tokens: 3000 }));
+        var qs = (d.questions || []).filter(function (q) { return q && q.q && Array.isArray(q.choices) && q.choices.length === 4 && q.correctIndex >= 0 && q.correctIndex < 4; });
+        // ACCURACY — answer-key check: a second, separate pass answers the questions from the
+        // passage WITHOUT seeing the key. Only questions where both agree are kept.
+        S.loadMsg = 'Double-checking the answer key…'; render();
+        try {
+            var chk = JSON.parse(await NxUI.chat([{ role: 'system', content: 'Answer each multiple-choice question using ONLY the passage. Return STRICT JSON {"answers":[index,...]} with 0-based indexes, one per question, in order. If a question has no single defensible answer, use -1.' }, { role: 'user', content: 'PASSAGE:\n\n' + S.passage + '\n\nQUESTIONS:\n' + qs.map(function (q, i) { return (i + 1) + '. ' + q.q + '\n' + q.choices.map(function (c, j) { return '   ' + j + ') ' + c; }).join('\n'); }).join('\n') }], { json: true, temperature: 0, max_tokens: 400 }));
+            var A = Array.isArray(chk.answers) ? chk.answers : [];
+            var agreed = qs.filter(function (q, i) { return +A[i] === +q.correctIndex; });
+            if (agreed.length >= 3) qs = agreed;
+        } catch (_) {}
+        qs = qs.slice(0, 5);
+        if (qs.length < 3) throw new Error('Couldn\'t write reliable questions for this passage — try a longer one.');
+        // evidence must really be in the passage, or it isn't shown
+        var flat = S.passage.replace(/\s+/g, ' ').toLowerCase();
+        qs.forEach(function (q) { if (q.evidence && flat.indexOf(String(q.evidence).replace(/\s+/g, ' ').toLowerCase().replace(/^["“]|["”]$/g, '').slice(0, 60)) < 0) q.evidence = ''; });
+        S.qs = qs; S.ans = qs.map(function () { return null; }); S.step = 'quiz'; render();
+    }
+    return {
+        mount: mount,
+        sample: function (k) { S.passage = (typeof SPRINT_SAMPLES !== 'undefined' && SPRINT_SAMPLES[k]) || ''; render(); },
+        diff: function (d) { var ta = document.getElementById('sprint-passage'); if (ta) S.passage = ta.value; S.diff = d; render(); },
+        start: function () {
+            if (!NxUI.paid()) return;
+            var ta = document.getElementById('sprint-passage'); if (ta) S.passage = ta.value.trim();
+            if (wc(S.passage) < 30) { showToast('Paste a longer passage (at least 30 words).', 'warning'); return; }
+            S.step = 'reading'; S.t0 = Date.now(); render(); NxUI.reveal(root());
+            clearInterval(S.timer); S.timer = setInterval(function () { S.secs = (Date.now() - S.t0) / 1000; var t = document.getElementById('sprint-timer'); if (t) t.textContent = S.secs.toFixed(1) + 's'; }, 100);
+        },
+        done: function () { clearInterval(S.timer); S.secs = (Date.now() - S.t0) / 1000; makeQuiz().catch(function (e) { S.step = 'setup'; render(); showToast(e.message || String(e), 'error', 5000); }); },
+        pick: function (i, j) { S.ans[i] = j; render(); },
+        submit: function () {
+            if (S.ans.some(function (a) { return a == null; })) { showToast('Answer every question first.', 'warning'); return; }
+            var correct = S.ans.filter(function (a, i) { return a === S.qs[i].correctIndex; }).length, acc = correct / S.qs.length;
+            // Anti-skim: nobody reads for understanding above ~700 wpm, so "Done" right away
+            // gets no speed bonus (it used to score 128 and pay 51 credits for a 1-second "read").
+            var wpm = Math.round(wc(S.passage) / Math.max(1, S.secs) * 60), skim = wpm > 700;
+            var speed = skim ? 0.5 : Math.min(1.4, Math.max(0.5, wpm / 250));
+            var score = Math.round(100 * acc * speed);
+            // Credits once per passage — "same passage, new questions" is practice.
+            var h = 0; for (var k = 0; k < S.passage.length; k++) h = (h * 31 + S.passage.charCodeAt(k)) | 0;
+            var paid = []; try { paid = JSON.parse(localStorage.getItem('nxs_paid') || '[]'); } catch (_) {}
+            var first = paid.indexOf(h) < 0;
+            var credits = first && !skim ? Math.max(5, Math.round(score * 0.4)) : 0;
+            if (first) { paid.unshift(h); try { localStorage.setItem('nxs_paid', JSON.stringify(paid.slice(0, 200))); } catch (_) {} }
+            var tip = acc < 0.6 ? 'Slow down a little — accuracy counts more than speed.' : wpm < 180 ? 'Great accuracy. Try reading a bit faster next time to boost your score.' : wpm > 450 && acc < 1 ? 'Very fast! Make sure you\'re not skimming past details.' : 'Strong balance of speed and understanding.';
+            if (skim) tip = 'That was too fast to really read (' + wpm + ' words/min). Read it properly to earn credits.';
+            else if (!first) tip = 'Practice round — credits are only earned the first time you sprint a passage.';
+            S.result = { correct: correct, wpm: wpm, secs: S.secs.toFixed(1), score: score, credits: credits, tip: tip };
+            if (credits && typeof updateCredits === 'function') updateCredits(credits);
+            if (typeof recordQuestProgress === 'function') { try { recordQuestProgress('essay_scored'); } catch (_) {} }
+            if (typeof addToHistory === 'function') { try { addToHistory('english', 'Reading Sprint', 'Scored ' + score + ' (' + correct + '/' + S.qs.length + ' correct, ' + wpm + ' wpm).'); } catch (_) {} }
+            S.step = 'result'; render(); NxUI.reveal(root());
+        },
+        again: function () { S.step = 'reading'; S.t0 = Date.now(); render(); clearInterval(S.timer); S.timer = setInterval(function () { S.secs = (Date.now() - S.t0) / 1000; var t = document.getElementById('sprint-timer'); if (t) t.textContent = S.secs.toFixed(1) + 's'; }, 100); },
+        reset: function () { clearInterval(S.timer); S.step = 'setup'; S.passage = ''; render(); },
+        state: S
+    };
+})();
+window.NxSprint = NxSprint;
+window.loadSprintSample = function (k) { NxSprint.sample(k); };
+window.startReadingSprint = function () { NxSprint.start(); };
+window.resetReadingSprint = function () { NxSprint.reset(); };
+
+// ───────────────────────────── DICTIONARY ─────────────────────────────
+var NxDict = (function () {
+    var E = NxUI.esc, S = { entry: null, loading: false, recent: [], err: null };
+    try { S.recent = JSON.parse(localStorage.getItem('nxd_recent') || '[]'); } catch (_) {}
+    function vocab() { try { return JSON.parse(localStorage.getItem('vocabulary') || '[]'); } catch (_) { return []; } }
+    function root() { return document.getElementById('nxd-root'); }
+    function wotd() {
+        var W = typeof DICT_BROWSE_WORDS !== 'undefined' ? [].concat.apply([], Object.keys(DICT_BROWSE_WORDS).map(function (k) { return DICT_BROWSE_WORDS[k]; })) : ['ubiquitous'];
+        var d = new Date(), n = d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate();
+        return W[n % W.length];
+    }
+    function mount() {
+        var r = root(); if (!r) return;
+        if (!r._nx) {
+            r._nx = 1;
+            r.innerHTML = '<div class="nxd-search"><i class="ph ph-magnifying-glass"></i><input id="dict-word-input" type="search" placeholder="Look up any word…" autocomplete="off" onkeydown="if(event.key===\'Enter\')NxDict.lookup()"><button type="button" class="nxe-run" onclick="NxDict.lookup()">Look up</button></div>'
+                + '<div class="nxp-grid nxd-grid"><section class="nxe-card" id="nxd-main"></section><section class="nxe-card nxd-side" id="nxd-side"></section></div>';
+        }
+        render();
+    }
+    function render() { renderMain(); renderSide(); }
+    function renderMain() {
+        var el = document.getElementById('nxd-main'); if (!el) return;
+        if (S.loading) { el.innerHTML = NxUI.busy('Looking it up…'); return; }
+        if (S.err) { el.innerHTML = NxUI.err(S.err); return; }
+        var e = S.entry;
+        if (!e) { var w = wotd(); el.innerHTML = '<div class="nxd-wotd"><small>WORD OF THE DAY</small><button type="button" onclick="NxDict.lookup(\'' + E(w) + '\')">' + E(w) + ' <i class="ph ph-arrow-right"></i></button><p>Type any word above — definitions, pronunciation, examples and synonyms show up right here.</p></div>'; return; }
+        var saved = vocab().some(function (v) { return v.word.toLowerCase() === e.word.toLowerCase(); });
+        var groups = {}; (e.definitions || []).forEach(function (d) { var k = d.pos || 'meaning'; (groups[k] = groups[k] || []).push(d); });
+        el.innerHTML = '<div class="nxd-word"><div><h2>' + E(e.word) + '</h2><span>' + E(e.phonetic || '') + '</span></div><div class="nxd-acts">'
+            + '<button type="button" onclick="NxDict.say()" title="Hear it"><i class="ph ph-speaker-high"></i></button>'
+            + '<button type="button" class="' + (saved ? 'on' : '') + '" onclick="NxDict.save()" title="Save word"><i class="ph ph-bookmark-simple' + (saved ? '-fill' : '') + '"></i> ' + (saved ? 'Saved' : 'Save') + '</button></div></div>'
+            + (e.ai ? '<p class="nxd-src"><i class="ph ph-sparkle"></i> Not in the open dictionary — this definition was written by NEXUS AI.</p>' : '')
+            + Object.keys(groups).map(function (pos) { return '<div class="nxd-pos"><h4>' + E(pos) + '</h4><ol>' + groups[pos].map(function (d) { return '<li>' + E(d.def) + (d.example ? '<q>' + E(d.example) + '</q>' : '') + '</li>'; }).join('') + '</ol></div>'; }).join('')
+            + (e.synonyms && e.synonyms.length ? '<div class="nxd-syn"><h4>Synonyms</h4><div class="nxl-chips">' + e.synonyms.map(function (s) { return '<button type="button" onclick="NxDict.lookup(\'' + E(String(s).replace(/'/g, "\\'")) + '\')">' + E(s) + '</button>'; }).join('') + '</div></div>' : '')
+            + (e.antonyms && e.antonyms.length ? '<div class="nxd-syn"><h4>Opposites</h4><div class="nxl-chips">' + e.antonyms.map(function (s) { return '<button type="button" onclick="NxDict.lookup(\'' + E(String(s).replace(/'/g, "\\'")) + '\')">' + E(s) + '</button>'; }).join('') + '</div></div>' : '')
+            + (e.synonyms && e.synonyms.length ? '<div id="synonym-challenge" class="nxd-chal"><h4><i class="ph ph-lightbulb"></i> Synonym challenge · +5 credits</h4><p id="synonym-question"></p><div id="synonym-options" class="synonym-options"></div></div>' : '');
+        if (e.synonyms && e.synonyms.length) chal(e);
+    }
+    // Synonym challenge — exactly ONE right answer. The old one used the word's OTHER
+    // synonyms as the wrong choices, so "luck" and "chance" both appeared and only one
+    // counted. Wrong choices now come from a pool that excludes every listed synonym
+    // (and antonyms are fair game, since they're clearly wrong). Credits once per word.
+    var POOL = ['amplify', 'diminish', 'resolve', 'obscure', 'invoke', 'dormant', 'vibrant', 'tranquil', 'rigid', 'volatile', 'benign', 'coherent', 'divert', 'suppress', 'elevate', 'comply', 'refine', 'concede', 'disperse', 'transmit', 'sustain', 'converge', 'gravel', 'ledger', 'harvest', 'canyon', 'whisper', 'furnace', 'compass', 'blunder', 'orchard', 'thimble'];
+    function chal(e) {
+        var box = document.getElementById('synonym-options'), qq = document.getElementById('synonym-question'); if (!box || !qq) return;
+        var syn = e.synonyms.filter(function (s) { return !/\s/.test(s); }); if (!syn.length) syn = e.synonyms.slice();
+        var all = e.synonyms.map(function (s) { return s.toLowerCase(); }).concat([e.word.toLowerCase()]);
+        var right = syn[Math.floor(Math.random() * syn.length)];
+        var dec = (e.antonyms || []).filter(function (a) { return all.indexOf(a.toLowerCase()) < 0 && !/\s/.test(a); }).slice(0, 1);
+        var pool = POOL.filter(function (w) { return all.indexOf(w) < 0 && dec.indexOf(w) < 0; }).sort(function () { return Math.random() - 0.5; });
+        dec = dec.concat(pool).slice(0, 3);
+        var opts = [right].concat(dec).sort(function () { return Math.random() - 0.5; });
+        qq.textContent = 'Which word means about the same as "' + e.word + '"?';
+        box.innerHTML = opts.map(function (o) { return '<button type="button" class="synonym-option" data-w="' + E(o) + '">' + E(o) + '</button>'; }).join('');
+        box.querySelectorAll('button').forEach(function (b) {
+            b.onclick = function () {
+                var ok = b.getAttribute('data-w') === right;
+                box.querySelectorAll('button').forEach(function (x) { x.disabled = true; if (x.getAttribute('data-w') === right) x.classList.add('correct'); });
+                if (!ok) b.classList.add('wrong');
+                var done = []; try { done = JSON.parse(localStorage.getItem('nxd_chal') || '[]'); } catch (_) {}
+                var key = e.word.toLowerCase(), first = done.indexOf(key) < 0;
+                if (ok && first) { if (typeof updateCredits === 'function') updateCredits(5); if (typeof awardXP === 'function') { try { awardXP(5); } catch (_) {} } showToast('Correct! +5 credits', 'success', 1800); }
+                else if (ok) showToast('Correct! (credits are once per word)', 'success', 1800);
+                else showToast('Not quite — the right answer is highlighted.', 'info', 2200);
+                if (first) { done.unshift(key); try { localStorage.setItem('nxd_chal', JSON.stringify(done.slice(0, 1000))); } catch (_) {} }
+            };
+        });
+    }
+    function renderSide() {
+        var el = document.getElementById('nxd-side'); if (!el) return;
+        var v = vocab();
+        el.innerHTML = '<div class="nxp-head"><h2><i class="ph ph-bookmark-simple"></i> My words <span class="nxd-n">' + v.length + '</span></h2><p>Saved words become your vocabulary quiz.</p></div>'
+            + (v.length ? '<div class="nxl-chips">' + v.slice().reverse().slice(0, 40).map(function (w) { return '<button type="button" onclick="NxDict.lookup(\'' + E(w.word.replace(/'/g, "\\'")) + '\')">' + E(w.word) + '</button>'; }).join('') + '</div>' : '<p class="nxl-nodesc">No saved words yet.</p>')
+            + '<div class="nxe-refine nxd-side-acts"><button type="button" onclick="openVocabularyBuilder()"><i class="ph ph-exam"></i> Quiz my words</button><button type="button" onclick="openDictionaryBrowse()"><i class="ph ph-list-magnifying-glass"></i> Browse A–Z</button></div>'
+            + (S.recent.length ? '<div class="nxd-recent"><h4>Recent</h4><div class="nxl-chips">' + S.recent.map(function (w) { return '<button type="button" onclick="NxDict.lookup(\'' + E(w.replace(/'/g, "\\'")) + '\')">' + E(w) + '</button>'; }).join('') + '</div></div>' : '');
+    }
+    async function freeApi(word) {
+        try {
+            var res = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(word));
+            if (!res.ok) return null;
+            var data = await res.json(); if (!Array.isArray(data) || !data.length) return null;
+            var defs = [], syn = {}, ant = {}, audio = '', phon = '';
+            data.forEach(function (e) {
+                phon = phon || e.phonetic || ((e.phonetics || []).filter(function (p) { return p.text; })[0] || {}).text || '';
+                audio = audio || ((e.phonetics || []).filter(function (p) { return p.audio; })[0] || {}).audio || '';
+                (e.meanings || []).forEach(function (m) {
+                    (m.definitions || []).slice(0, 3).forEach(function (d) { defs.push({ pos: m.partOfSpeech || '', def: d.definition || '', example: d.example || '' }); (d.synonyms || []).forEach(function (s) { syn[s] = 1; }); (d.antonyms || []).forEach(function (s) { ant[s] = 1; }); });
+                    (m.synonyms || []).forEach(function (s) { syn[s] = 1; }); (m.antonyms || []).forEach(function (s) { ant[s] = 1; });
+                });
+            });
+            return { word: data[0].word || word, phonetic: phon, audio: audio, definitions: defs.slice(0, 8), synonyms: Object.keys(syn).slice(0, 10), antonyms: Object.keys(ant).slice(0, 6) };
+        } catch (_) { return null; }
+    }
+    return {
+        mount: mount,
+        lookup: async function (w) {
+            var inp = document.getElementById('dict-word-input');
+            w = String(w != null ? w : (inp ? inp.value : '')).trim(); if (!w) { if (inp) inp.focus(); return; }
+            if (inp) inp.value = w;
+            S.loading = true; S.err = null; renderMain(); NxUI.reveal(document.getElementById('nxd-main'));
+            var e = await freeApi(w);
+            if (!e || !e.definitions.length) { try { e = typeof _lookupWordOpenAI === 'function' ? await _lookupWordOpenAI(w) : null; if (e) e.ai = true; } catch (_) { e = null; } }
+            S.loading = false;
+            if (!e || !(e.definitions || []).length) { S.entry = null; S.err = 'Couldn\'t find "' + w + '". Check the spelling and try again.'; render(); return; }
+            S.entry = e; S.recent = [e.word].concat(S.recent.filter(function (x) { return x.toLowerCase() !== e.word.toLowerCase(); })).slice(0, 10);
+            try { localStorage.setItem('nxd_recent', JSON.stringify(S.recent)); } catch (_) {}
+            render();
+        },
+        say: function () {
+            var e = S.entry; if (!e) return;
+            if (e.audio) { try { new Audio(e.audio).play().catch(tts); return; } catch (_) {} }
+            tts();
+            function tts() { try { var u = new SpeechSynthesisUtterance(e.word); u.lang = 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (_) {} }
+        },
+        save: function () {
+            var e = S.entry; if (!e) return;
+            var v = vocab(), i = v.findIndex(function (x) { return x.word.toLowerCase() === e.word.toLowerCase(); });
+            if (i >= 0) { v.splice(i, 1); showToast('Removed from your words.', 'info', 1600); }
+            else {
+                var defs = (e.definitions || []).map(function (d) { return '<div class="def-card"><div class="def-num">' + E(d.pos || '') + '</div><div class="def-sentence">' + E(d.def) + (d.example ? '<div class="def-example">"' + E(d.example) + '"</div>' : '') + '</div></div>'; }).join('');
+                v.push({ word: e.word, phonetic: e.phonetic || '', definitions: defs, dateAdded: new Date().toISOString() });
+                showToast('"' + e.word + '" saved.', 'success', 1600);
+                try { if (typeof logActivity === 'function') logActivity('english', 'Saved word to vocabulary: ' + e.word); } catch (_) {}
+            }
+            try { localStorage.setItem('vocabulary', JSON.stringify(v)); } catch (_) {}
+            render();
+        },
+        state: S
+    };
+})();
+window.NxDict = NxDict;
+window.lookupWord = function () { NxDict.lookup(); };
+window.saveWordToVocab = function () { NxDict.save(); };
+window.refreshSavedWordsCount = function () { if (document.getElementById('nxd-side')) NxDict.mount(); };
+
+// ───────────────────────────── CITATIONS ─────────────────────────────
+// A real formatter: MLA 9 · APA 7 · Chicago 17 (bibliography). Italics are real
+// italics (the old one printed *asterisks* and curly quotes around book titles),
+// author names are converted per style, and the list is alphabetized with a
+// hanging indent like a real Works Cited / References page.
+var NxCite = (function () {
+    var E = NxUI.esc;
+    var TYPES = [['book', 'ph-book', 'Book'], ['website', 'ph-globe', 'Website'], ['journal', 'ph-files', 'Journal article'], ['newspaper', 'ph-newspaper', 'News article'], ['video', 'ph-youtube-logo', 'Video']];
+    var FIELDS = {
+        book: [['authors', 'Author(s)', 'One per line: First Last'], ['title', 'Book title', ''], ['edition', 'Edition', 'e.g. 2nd — leave blank for 1st'], ['publisher', 'Publisher', ''], ['city', 'City (Chicago only)', ''], ['year', 'Year', 'e.g. 2019']],
+        website: [['authors', 'Author(s)', 'One per line — leave blank if none'], ['title', 'Page title', ''], ['site', 'Website name', 'e.g. National Geographic'], ['date', 'Published', '', 'date'], ['url', 'URL', 'https://…'], ['accessed', 'Accessed', '', 'date']],
+        journal: [['authors', 'Author(s)', 'One per line: First Last'], ['title', 'Article title', ''], ['journal', 'Journal name', ''], ['volume', 'Volume', ''], ['issue', 'Issue', ''], ['year', 'Year', ''], ['pages', 'Pages', 'e.g. 45-67'], ['doi', 'DOI or URL', '10.xxxx/…']],
+        newspaper: [['authors', 'Author(s)', 'One per line: First Last'], ['title', 'Article title', ''], ['paper', 'Newspaper / magazine', ''], ['date', 'Published', '', 'date'], ['url', 'URL', 'https://…']],
+        video: [['authors', 'Creator / channel', 'e.g. CrashCourse'], ['title', 'Video title', ''], ['site', 'Platform', 'YouTube'], ['date', 'Uploaded', '', 'date'], ['url', 'URL', 'https://…']]
+    };
+    var S = { style: 'mla', type: 'book', f: {}, list: [] };
+    try { var raw = JSON.parse(localStorage.getItem('saved_citations') || '[]'); S.list = raw.map(function (c) { return c.html ? c : { html: E(c.text || ''), text: c.text || '', style: c.style || 'mla', date: c.date }; }); } catch (_) {}
+    function persist() { try { localStorage.setItem('saved_citations', JSON.stringify(S.list)); } catch (_) {} }
+    function root() { return document.getElementById('nxc-root'); }
+
+    // ── formatting helpers ──
+    function names(s) {
+        return String(s || '').split(/\n|;| and |&/).map(function (x) { return x.trim(); }).filter(Boolean).map(function (n) {
+            if (n.indexOf(',') > 0) { var p = n.split(','); return { last: p[0].trim(), first: p.slice(1).join(',').trim() }; }
+            var w = n.split(/\s+/); if (w.length === 1) return { last: w[0], first: '', org: true };
+            return { last: w[w.length - 1], first: w.slice(0, -1).join(' ') };
+        });
+    }
+    function initials(first) { return String(first || '').split(/[\s-]+/).filter(Boolean).map(function (p) { return p[0].toUpperCase() + '.'; }).join(' '); }
+    function inv(n) { return n.org || !n.first ? n.last : n.last + ', ' + n.first; }
+    function fwd(n) { return n.org || !n.first ? n.last : n.first + ' ' + n.last; }
+    function mlaAuthors(A) { if (!A.length) return ''; if (A.length === 1) return inv(A[0]); if (A.length === 2) return inv(A[0]) + ', and ' + fwd(A[1]); return inv(A[0]) + ', et al'; }
+    function apaAuthors(A) {
+        var a = A.slice(0, 20).map(function (n) { return E(n.org || !n.first ? n.last : n.last + ', ' + initials(n.first)); });
+        if (!a.length) return ''; if (a.length === 1) return a[0]; if (a.length === 2) return a[0] + ', &amp; ' + a[1];
+        return a.slice(0, -1).join(', ') + ', &amp; ' + a[a.length - 1];
+    }
+    function chiAuthors(A) { if (!A.length) return ''; if (A.length === 1) return inv(A[0]); if (A.length <= 10) return inv(A[0]) + (A.length > 2 ? ', ' + A.slice(1, -1).map(fwd).join(', ') : '') + ', and ' + fwd(A[A.length - 1]); return A.slice(0, 7).map(function (n, i) { return i ? fwd(n) : inv(n); }).join(', ') + ', et al'; }
+    var MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    var MLA_MON = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'June', 'July', 'Aug.', 'Sept.', 'Oct.', 'Nov.', 'Dec.'];
+    function pd(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? { y: +m[1], m: +m[2] - 1, d: +m[3] } : null; }
+    function mlaDate(s) { var d = pd(s); return d ? d.d + ' ' + MLA_MON[d.m] + ' ' + d.y : String(s || ''); }
+    function apaDate(s, yr) { var d = pd(s); return d ? d.y + ', ' + MON[d.m] + ' ' + d.d : (yr || 'n.d.'); }
+    function chiDate(s) { var d = pd(s); return d ? MON[d.m] + ' ' + d.d + ', ' + d.y : String(s || ''); }
+    function yearOf(s) { var d = pd(s); return d ? d.y : ''; }
+    function end(s) { s = String(s || '').trim(); return !s ? '' : /[.?!]$/.test(s.replace(/<[^>]+>/g, '')) ? s : s + '.'; }
+    function noProto(u) { return String(u || '').replace(/^https?:\/\//, ''); }
+    function doi(s) { s = String(s || '').trim(); if (!s) return ''; if (/^https?:/.test(s)) return s; return 'https://doi.org/' + s.replace(/^doi:\s*/i, ''); }
+    function ed(s) { s = String(s || '').trim().replace(/\s*ed(ition)?\.?$/i, ''); if (!s || /^1(st)?$/i.test(s)) return ''; if (/^\d+$/.test(s)) { var n = +s, v = n % 100, sf = ['th', 'st', 'nd', 'rd']; s = n + (sf[(v - 20) % 10] || sf[v] || sf[0]); } return s + ' ed.'; }
+    function i(s) { return s ? '<i>' + E(s) + '</i>' : ''; }
+    function q(s, inner) { s = String(s || '').trim(); return s ? '“' + E(s) + (/[?!.]$/.test(s) ? '' : (inner || '')) + '”' : ''; }
+
+    function format(style, type, f) {
+        var A = names(f.authors), out = [];
+        var T = String(f.title || '').trim();
+        if (style === 'mla') {
+            var au = mlaAuthors(A);
+            if (type === 'book') out = [au && end(E(au)), end(i(T)), [E(ed(f.edition)), E(f.publisher), f.year].filter(Boolean).join(', ') + '.'];
+            else if (type === 'website') out = [au && end(E(au)), q(T, '.'), [i(f.site), f.date ? mlaDate(f.date) : '', E(noProto(f.url))].filter(Boolean).join(', ') + '.', f.accessed ? 'Accessed ' + mlaDate(f.accessed) + '.' : ''];
+            else if (type === 'journal') out = [au && end(E(au)), q(T, '.'), [i(f.journal), f.volume ? 'vol. ' + E(f.volume) : '', f.issue ? 'no. ' + E(f.issue) : '', f.year, f.pages ? (/[-–]/.test(f.pages) ? 'pp. ' : 'p. ') + E(String(f.pages).replace('-', '–')) : ''].filter(Boolean).join(', ') + '.', f.doi ? E(doi(f.doi)) + '.' : ''];
+            else if (type === 'newspaper') out = [au && end(E(au)), q(T, '.'), [i(f.paper), f.date ? mlaDate(f.date) : '', E(noProto(f.url))].filter(Boolean).join(', ') + '.'];
+            else if (type === 'video') out = [au && end(E(au)), q(T, '.'), [i(f.site || 'YouTube'), f.date ? mlaDate(f.date) : '', E(noProto(f.url))].filter(Boolean).join(', ') + '.'];
+        } else if (style === 'apa') {
+            var aa = apaAuthors(A), yr = f.year || '';
+            var lead = function (date) { return aa ? end(aa) + ' (' + date + ').' : null; };
+            if (type === 'book') { var t1 = i(T) + (ed(f.edition) ? ' (' + E(ed(f.edition)) + ')' : '') + '.'; out = aa ? [lead(yr || 'n.d.'), t1, end(E(f.publisher))] : [t1, '(' + (yr || 'n.d.') + ').', end(E(f.publisher))]; }
+            else if (type === 'website') { var dt = apaDate(f.date); out = aa ? [lead(dt), i(T) + '.', f.site && f.site !== f.authors ? end(E(f.site)) : '', E(f.url)] : [i(T) + '.', '(' + dt + ').', end(E(f.site)), E(f.url)]; }
+            else if (type === 'journal') out = [lead(yr || 'n.d.') || '', end(E(T)), i(f.journal) + (f.volume ? ', ' + i(f.volume) : '') + (f.issue ? '(' + E(f.issue) + ')' : '') + (f.pages ? ', ' + E(String(f.pages).replace('-', '–')) : '') + '.', f.doi ? E(doi(f.doi)) : ''];
+            else if (type === 'newspaper') out = [lead(apaDate(f.date)) || '', end(E(T)), i(f.paper) + '.', E(f.url)];
+            else if (type === 'video') out = [(aa ? end(aa) : '') + ' (' + apaDate(f.date) + ').', i(T) + ' [Video].', end(E(f.site || 'YouTube')), E(f.url)];
+        } else {
+            var ca = chiAuthors(A);
+            if (type === 'book') out = [ca && end(E(ca)), end(i(T)), ed(f.edition) ? E(ed(f.edition)) : '', (f.city ? E(f.city) + ': ' : '') + [E(f.publisher), f.year].filter(Boolean).join(', ') + '.'];
+            else if (type === 'website') out = [ca && end(E(ca)), q(T, '.'), end(E(f.site)), f.date ? 'Published ' + chiDate(f.date) + '.' : (f.accessed ? 'Accessed ' + chiDate(f.accessed) + '.' : ''), f.url ? E(f.url) + '.' : ''];
+            else if (type === 'journal') out = [ca && end(E(ca)), q(T, '.'), i(f.journal) + (f.volume ? ' ' + E(f.volume) : '') + (f.issue ? ', no. ' + E(f.issue) : '') + (f.year ? ' (' + E(f.year) + ')' : '') + (f.pages ? ': ' + E(String(f.pages).replace('-', '–')) : '') + '.', f.doi ? E(doi(f.doi)) + '.' : ''];
+            else if (type === 'newspaper') out = [ca && end(E(ca)), q(T, '.'), i(f.paper) + (f.date ? ', ' + chiDate(f.date) : '') + '.', f.url ? E(f.url) + '.' : ''];
+            else if (type === 'video') out = [ca && end(E(ca)), q(T, '.'), E(f.site || 'YouTube') + ' video' + (f.date ? ', ' + chiDate(f.date) : '') + '.', f.url ? E(f.url) + '.' : ''];
+        }
+        return out.filter(function (x) { return x && String(x).replace(/<[^>]+>/g, '').replace(/[.,\s()]/g, '').length; }).join(' ').replace(/\s+/g, ' ').replace(/\.\./g, '.').replace(/,\./g, '.').trim();
+    }
+    function missing() {
+        var f = S.f, need = { book: ['title'], website: ['title', 'url'], journal: ['title', 'journal'], newspaper: ['title', 'paper'], video: ['title', 'url'] }[S.type];
+        return need.filter(function (k) { return !String(f[k] || '').trim(); });
+    }
+    function mount() {
+        var r = root(); if (!r) return;
+        r.innerHTML = '<div class="nxp-grid">'
+            + '<section class="nxe-card">' + NxUI.head('ph-quotes', 'Citations', 'Fill in what you know — your citation builds itself as you type.')
+            + '<div class="nxp-seg">' + [['mla', 'MLA 9'], ['apa', 'APA 7'], ['chicago', 'Chicago']].map(function (s) { return '<button type="button" class="' + (S.style === s[0] ? 'on' : '') + '" onclick="NxCite.style(\'' + s[0] + '\')">' + s[1] + '</button>'; }).join('') + '</div>'
+            + '<div class="nxc-types">' + TYPES.map(function (t) { return '<button type="button" class="' + (S.type === t[0] ? 'on' : '') + '" onclick="NxCite.type(\'' + t[0] + '\')"><i class="ph ' + t[1] + '"></i> ' + t[2] + '</button>'; }).join('') + '</div>'
+            + (S.type === 'book' ? '<div class="nxc-isbn"><input id="nxc-isbn" type="text" placeholder="Auto-fill: ISBN or book title" onkeydown="if(event.key===\'Enter\')NxCite.autofill()"><button type="button" class="nxe-ghost" onclick="NxCite.autofill()"><i class="ph ph-magic-wand"></i> Fill in</button></div>' : '')
+            + '<div class="nxc-fields">' + FIELDS[S.type].map(function (fd) { var v = S.f[fd[0]] || ''; var ctl = fd[0] === 'authors' ? '<textarea rows="2" placeholder="' + E(fd[2]) + '" oninput="NxCite.set(\'' + fd[0] + '\',this.value)">' + E(v) + '</textarea>' : '<input type="' + (fd[3] || 'text') + '" placeholder="' + E(fd[2]) + '" value="' + E(v) + '" oninput="NxCite.set(\'' + fd[0] + '\',this.value)">'; return '<label class="nxe-opt' + (/authors|title|url|doi/.test(fd[0]) ? ' wide' : '') + '"><span>' + E(fd[1]) + '</span>' + ctl + '</label>'; }).join('') + '</div></section>'
+            + '<section class="nxe-card nxp-right"><div class="nxl-answer-head"><h4>Your citation</h4></div><div id="nxc-preview" class="nxc-preview"></div><div class="nxe-refine" id="nxc-acts"></div>'
+            + '<div class="nxc-list" id="nxc-list"></div></section></div>';
+        preview(); renderList();
+    }
+    function preview() {
+        var el = document.getElementById('nxc-preview'), acts = document.getElementById('nxc-acts'); if (!el) return;
+        var m = missing(), h = format(S.style, S.type, S.f);
+        if (!String(S.f.title || '').trim()) { el.innerHTML = '<p class="nxl-nodesc">Start typing — the citation appears here.</p>'; if (acts) acts.innerHTML = ''; return; }
+        el.innerHTML = '<p class="nxc-cite">' + h + '</p>' + (m.length ? '<p class="nxc-warn"><i class="ph ph-warning"></i> Still needed: ' + m.join(', ') + '</p>' : '') + (S.style === 'apa' ? '<p class="nxc-tip"><i class="ph ph-info"></i> APA titles use sentence case: capitalize only the first word, the first word after a colon, and proper nouns.</p>' : '');
+        if (acts) acts.innerHTML = '<button type="button" onclick="NxCite.copy()"><i class="ph ph-copy"></i> Copy</button><button type="button" onclick="NxCite.add()"><i class="ph ph-plus"></i> Add to my list</button><button type="button" onclick="NxCite.clear()"><i class="ph ph-eraser"></i> New source</button>';
+    }
+    function sortKey(t) { return String(t || '').replace(/<[^>]+>/g, '').replace(/^[“"']+/, '').replace(/^(the|a|an)\s+/i, '').toLowerCase(); }
+    function renderList() {
+        var el = document.getElementById('nxc-list'); if (!el) return;
+        var mine = S.list.filter(function (c) { return (c.style || 'mla') === S.style; }).sort(function (a, b) { return sortKey(a.text) < sortKey(b.text) ? -1 : 1; });
+        var head = { mla: 'Works Cited', apa: 'References', chicago: 'Bibliography' }[S.style];
+        el.innerHTML = '<div class="nxl-answer-head"><h4>' + head + ' <span class="nxd-n">' + mine.length + '</span></h4>' + (mine.length ? '<div class="nxe-out-actions"><button type="button" onclick="NxCite.copyAll()"><i class="ph ph-copy"></i> Copy all</button></div>' : '') + '</div>'
+            + (mine.length ? '<ol class="nxc-works">' + mine.map(function (c) { var idx = S.list.indexOf(c); return '<li><span>' + c.html + '</span><button type="button" title="Remove" onclick="NxCite.remove(' + idx + ')"><i class="ph ph-x"></i></button></li>'; }).join('') + '</ol>' : '<p class="nxl-nodesc">Sources you add show up here, alphabetized and formatted for your ' + head + ' page.</p>');
+    }
+    return {
+        mount: mount,
+        style: function (s) { S.style = s; _citStyle = s; mount(); },
+        type: function (t) { S.type = t; mount(); },
+        set: function (k, v) { S.f[k] = v; preview(); },
+        clear: function () { S.f = {}; mount(); },
+        copy: function () { var h = format(S.style, S.type, S.f); NxUI.copy(NxUI.plain(h), '<p style="padding-left:0.5in;text-indent:-0.5in;">' + h + '</p>'); },
+        add: function () {
+            var m = missing(); if (m.length) { showToast('Fill in: ' + m.join(', '), 'warning'); return; }
+            var h = format(S.style, S.type, S.f);
+            S.list.unshift({ html: h, text: NxUI.plain(h), style: S.style, type: S.type, date: Date.now() }); if (S.list.length > 100) S.list.length = 100;
+            persist(); renderList(); showToast('Added to your ' + { mla: 'Works Cited', apa: 'References', chicago: 'Bibliography' }[S.style] + '.', 'success', 1800);
+        },
+        remove: function (i) { S.list.splice(i, 1); persist(); renderList(); },
+        copyAll: function () {
+            var mine = S.list.filter(function (c) { return (c.style || 'mla') === S.style; }).sort(function (a, b) { return sortKey(a.text) < sortKey(b.text) ? -1 : 1; });
+            NxUI.copy(mine.map(function (c) { return c.text; }).join('\n\n'), mine.map(function (c) { return '<p style="padding-left:0.5in;text-indent:-0.5in;">' + c.html + '</p>'; }).join(''));
+        },
+        autofill: async function () {
+            var v = (document.getElementById('nxc-isbn') || {}).value || ''; v = v.trim(); if (!v) return;
+            try {
+                // ACCURACY: an ISBN identifies ONE edition, so read that exact edition
+                // (publisher + year of YOUR copy). The old lookup used the whole-work
+                // search and filled in some other edition's publisher with the 1960 date.
+                var isbn = v.replace(/[^0-9Xx]/g, '');
+                if (isbn.length === 10 || isbn.length === 13) {
+                    var r = await fetch('https://openlibrary.org/isbn/' + isbn + '.json');
+                    if (!r.ok) { showToast('That ISBN isn\'t on Open Library — fill it in by hand.', 'info'); return; }
+                    var ed1 = await r.json(), names = [];
+                    for (var k = 0; k < Math.min(6, (ed1.authors || []).length); k++) { try { var a = await (await fetch('https://openlibrary.org' + ed1.authors[k].key + '.json')).json(); if (a && a.name) names.push(a.name); } catch (_) {} }
+                    S.f.title = [ed1.title, ed1.subtitle].filter(Boolean).join(': ') || S.f.title;
+                    if (names.length) S.f.authors = names.join('\n');
+                    S.f.publisher = (ed1.publishers || [])[0] || ''; S.f.city = String((ed1.publish_places || [])[0] || '').replace(/,?\s*(USA|U\.S\.A\.)$/i, '');
+                    var ym = /(\d{4})/.exec(ed1.publish_date || ''); S.f.year = ym ? ym[1] : '';
+                    S.f.edition = /(\d+)(st|nd|rd|th)\b/i.test(ed1.edition_name || '') ? /(\d+)/.exec(ed1.edition_name)[1] : '';
+                    mount(); showToast('Filled in from your ISBN\'s exact edition.', 'success', 2500);
+                } else {
+                    // a title search can't know WHICH edition you hold — fill only title + author
+                    var d = await (await fetch('https://openlibrary.org/search.json?q=' + encodeURIComponent(v) + '&limit=1&fields=title,author_name')).json();
+                    var b = d.docs && d.docs[0]; if (!b) { showToast('No match on Open Library — fill it in by hand.', 'info'); return; }
+                    S.f.title = b.title || S.f.title; S.f.authors = (b.author_name || []).slice(0, 6).join('\n') || S.f.authors;
+                    mount(); showToast('Filled in title and author. Add the publisher and year from the copy you used (or use its ISBN).', 'info', 4500);
+                }
+            } catch (_) { showToast('Couldn\'t reach Open Library.', 'error'); }
+        },
+        format: format, state: S
+    };
+})();
+window.NxCite = NxCite;
+window.renderCitationTab = function () { NxCite.mount(); };
+
+// One switcher for every English section; mounts each rebuilt panel on open.
+window.switchEngTab = function (tab) {
+    document.querySelectorAll('#view-english .eng-tab-btn').forEach(function (b) { b.classList.toggle('active', (b.getAttribute('onclick') || '').indexOf("'" + tab + "'") >= 0); });
+    document.querySelectorAll('#view-english .eng-panel').forEach(function (p) { p.classList.toggle('active', p.id === 'eng-panel-' + tab); });
+    try { if (tab === 'library') NxLib.mount(); else if (tab === 'sprint') NxSprint.mount(); else if (tab === 'dictionary') NxDict.mount(); else if (tab === 'citation') NxCite.mount(); } catch (e) { console.error(e); }
+};
