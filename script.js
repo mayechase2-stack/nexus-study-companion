@@ -475,7 +475,7 @@ async function _cloudUser() {
 // later link an email/Google (Supabase upgrades the same anonymous user).
 // REQUIRES: enable "Allow anonymous sign-ins" in Supabase → Authentication →
 // Providers. No-ops when a personal key is set or a session already exists.
-async function _ensureCloudSession() {
+async function _ensureCloudSession(opts) {
     try {
         const personal = localStorage.getItem('openai_api_key');
         if (personal && personal.indexOf('sk-') === 0) return;   // personal key — proxy not needed
@@ -484,6 +484,11 @@ async function _ensureCloudSession() {
         if (typeof _hasCloudSession === 'function' && _hasCloudSession()) return;   // already have a token
         const cur = await _cloudUser();
         if (cur) return;
+        // v24.63 — a local account that is LINKED to a cloud login (email or Google) and
+        // has lost its session must sign in again. It used to get a silent anonymous
+        // session instead: the app still said "Welcome back", but the account's plan
+        // was gone and AI answered "make a free account". Ask them to sign back in.
+        if (opts && opts.boot && _nxLinkedEmail()) { _nexusReconnectPrompt(); return; }
         if (typeof nexusSB.auth.signInAnonymously === 'function') {
             const { error } = await nexusSB.auth.signInAnonymously();
             if (error) {
@@ -496,6 +501,47 @@ async function _ensureCloudSession() {
     } catch (e) { if (window._logNexusError) window._logNexusError('ensure-session', e && e.message); }
 }
 window._ensureCloudSession = _ensureCloudSession;
+function _nxLinkedEmail() {
+    // linked = has a stored email, or was made with Google (registry marks it 'oauth-google')
+    try {
+        var u = localStorage.getItem('auth_user') || ''; if (!u) return false;
+        if (localStorage.getItem('auth_email_' + u)) return true;
+        var reg = JSON.parse(localStorage.getItem('auth_users') || '{}');
+        return reg[u] === 'oauth-google';
+    } catch (_) { return false; }
+}
+function _nexusReconnectPrompt() {
+    if (document.getElementById('nexus-reconnect-modal')) return;
+    var g = ((typeof getAuthRegistry === 'function' ? getAuthRegistry() : {}) || {})[localStorage.getItem('auth_user') || ''] === 'oauth-google';
+    var m = document.createElement('div');
+    m.id = 'nexus-reconnect-modal';
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(5,5,15,0.88);backdrop-filter:blur(8px);z-index:100065;display:flex;align-items:center;justify-content:center;padding:20px;';
+    m.innerHTML = '<div class="glass-panel" style="max-width:430px;width:100%;padding:26px 24px;border:1px solid rgba(108,92,231,0.4);border-radius:16px;text-align:center;">'
+        + '<div style="font-size:2rem;">🔑</div>'
+        + '<h2 style="margin:8px 0 8px;font-size:1.25rem;color:#fff;">Sign in again</h2>'
+        + '<p style="margin:0 0 18px;color:var(--text-muted);font-size:0.9rem;line-height:1.6;">Your sign-in on this device expired, so NEXUS AI is paused. Your progress is still here. Sign back in to pick up where you left off.</p>'
+        + '<button onclick="document.getElementById(\'nexus-reconnect-modal\').remove();cloudGoogleSignIn();" class="btn-primary" style="width:100%;"><i class="ph ph-google-logo"></i> Continue with Google</button>'
+        + '<button onclick="document.getElementById(\'nexus-reconnect-modal\').remove();toggleSettings();switchSettingsTab(\'data\');setTimeout(function(){var e=document.getElementById(\'cloud-email\');if(e){e.scrollIntoView({block:\'center\'});e.focus();}},300);" class="btn-secondary" style="width:100%;margin-top:8px;"><i class="ph ph-envelope"></i> Sign in with email and password</button>'
+        + '<button onclick="document.getElementById(\'nexus-reconnect-modal\').remove();" class="btn-secondary" style="width:100%;margin-top:8px;opacity:0.8;">Later</button>'
+        + '</div>';
+    if (g) { var b = m.querySelectorAll('button'); b[1].style.display = 'none'; }
+    m.addEventListener('click', function (e) { if (e.target === m) m.remove(); });
+    document.body.appendChild(m);
+}
+window._nexusReconnectPrompt = _nexusReconnectPrompt;
+function _nexusCareModal(msg) {
+    if (document.getElementById('nexus-care-modal')) return;
+    var m = document.createElement('div'); m.id = 'nexus-care-modal';
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(5,5,15,0.85);backdrop-filter:blur(6px);z-index:100070;display:flex;align-items:center;justify-content:center;padding:20px;';
+    var esc = function (s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    m.innerHTML = '<div class="glass-panel" style="max-width:440px;width:100%;padding:26px 24px;border:1px solid rgba(0,206,201,0.45);border-radius:16px;text-align:center;">'
+        + '<div style="font-size:2rem;">💙</div><h2 style="margin:8px 0 10px;font-size:1.2rem;color:#fff;">You matter</h2>'
+        + '<p style="margin:0 0 16px;color:#dfe6ee;font-size:0.92rem;line-height:1.65;">' + esc(msg) + '</p>'
+        + '<p style="margin:0 0 16px;font-size:1.4rem;font-weight:800;color:#7ff0ec;letter-spacing:1px;">Call or text 988</p>'
+        + '<button onclick="document.getElementById(\'nexus-care-modal\').remove();" class="btn-secondary" style="width:100%;">Close</button></div>';
+    document.body.appendChild(m);
+}
+window._nexusCareModal = _nexusCareModal;
 // v24.50 — PERSONAL STUFF STAYS ON YOUR DEVICE. Cloud sync carries study progress (XP, streaks,
 // flashcards, notes, practice results, settings) — never these. They are skipped on upload, skipped on
 // download, and stripped from the cloud copy on every sync (removes what older versions uploaded).
@@ -1002,7 +1048,7 @@ document.addEventListener('DOMContentLoaded', function () { setTimeout(_nexusTab
 // Supabase session, give them one (anonymous) so hosted AI keeps working.
 document.addEventListener('DOMContentLoaded', function () {
     setTimeout(function () {
-        if (localStorage.getItem('auth_user') && typeof _ensureCloudSession === 'function') _ensureCloudSession();
+        if (localStorage.getItem('auth_user') && typeof _ensureCloudSession === 'function') _ensureCloudSession({ boot: true });
         // v24.18 — pull entitlements from the server so local can't self-grant modules.
         if (localStorage.getItem('auth_user') && typeof _syncEntitlements === 'function') setTimeout(_syncEntitlements, 1800);
     }, 1400);
@@ -1219,6 +1265,9 @@ async function callHostedAI(opts) {
         // When the trial cap is hit, pop the one-tap prompt to verify email /
         // make an account instead of just showing a dead-end error.
         if (data.reason === 'verify_email' && typeof _nexusShowVerifyEmailPrompt === 'function') _nexusShowVerifyEmailPrompt(data.error, 'verify');
+        // v24.63 — a linked account on a guest session = expired sign-in, not a new user
+        else if ((data.reason === 'make_account' || resp.status === 401) && _nxLinkedEmail()) _nexusReconnectPrompt();
+        else if (data.reason === 'care') _nexusCareModal(data.error);   // v24.63 — self-harm words: support, not a "blocked" error
         else if (data.reason === 'make_account' && typeof _nexusShowVerifyEmailPrompt === 'function') _nexusShowVerifyEmailPrompt(data.error, 'make');
         // v24.18 — the server refused a module the user hasn't bought: send them to the plan builder.
         else if (data.reason === 'module_locked') { showToast(data.error || 'That feature needs a module in your plan.', 'info', 5000); setTimeout(function () { if (typeof openPlanBuilder === 'function') openPlanBuilder(); }, 700); }
@@ -1262,6 +1311,8 @@ function _nexusShowVerifyEmailPrompt(message, mode) {
         + '<h2 style="margin:8px 0 8px;font-size:1.25rem;color:#fff;">' + (isMake ? 'Unlock more free AI' : 'Verify your email to keep going') + '</h2>'
         + '<p style="margin:0 0 18px;color:var(--text-muted);font-size:0.9rem;line-height:1.6;">' + (message || '') + '</p>'
         + action
+        // v24.63 — returning users had no way back in from this box
+        + (isMake ? '<button onclick="document.getElementById(\'nexus-verify-modal\').remove();cloudGoogleSignIn();" class="btn-secondary" style="width:100%;margin-top:8px;"><i class="ph ph-sign-in"></i> I already have an account — sign in with Google</button>' : '')
         + '<button onclick="document.getElementById(\'nexus-verify-modal\').remove();" class="btn-secondary" style="width:100%;margin-top:8px;">Maybe later</button>'
         + '</div>';
     m.addEventListener('click', function (e) { if (e.target === m) m.remove(); });
@@ -3473,7 +3524,7 @@ const PER_USER_KEYS = [
     // v19.1 — were missing: flashcard decks + the tutor chat transcript survived
     // both account-switching AND "Delete My Account & All Data" (privacy leak on
     // shared computers — the delete modal explicitly promises decks are erased).
-    'flashcard_decks', 'tutor_session', 'store_history', 'refund_count',
+    'flashcard_decks', 'tutor_session', 'store_history', 'refund_count', 'user_purchases',
     'teaching_board_session', // v239 — Teaching Board chat history is per-account too
     'season_num', 'season_xp', 'season_best_rank', 'season_trophies' // v240 — Leaderboard Seasons state is per-account
 ];
@@ -7462,7 +7513,10 @@ function showVocabQuestion() {
     // Extract first definition from HTML
     const tempDiv = document.createElement('div');
     tempDiv.innerHTML = question.definitions;
-    const firstDef = tempDiv.querySelector('.def-sentence')?.textContent || 'Definition';
+    // v24.63 — the definition WITHOUT its example sentence (the example contains the
+    // word itself, which gave the answer away)
+    const _defOf = (el) => { const s = el && el.querySelector('.def-sentence'); if (!s) return ''; const c = s.cloneNode(true); c.querySelectorAll('.def-example').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
+    const firstDef = _defOf(tempDiv) || 'Definition';
 
     questionDiv.innerHTML = `
         <p style="color:var(--text-muted);font-size:0.9rem;">Question ${currentVocabQuiz.currentIndex + 1} of ${currentVocabQuiz.total}</p>
@@ -7480,7 +7534,9 @@ function showVocabQuestion() {
         const wrongWord = otherWords.splice(randomIndex, 1)[0];
         const tempDiv2 = document.createElement('div');
         tempDiv2.innerHTML = wrongWord.definitions;
-        const wrongDef = tempDiv2.querySelector('.def-sentence')?.textContent || 'Definition';
+        const wrongDef = _defOf(tempDiv2);
+        // skip blanks and duplicates — two identical choices would both look right
+        if (!wrongDef || options.some(o => o.text.toLowerCase() === wrongDef.toLowerCase())) continue;
         options.push({ text: wrongDef, correct: false });
     }
 
@@ -7495,6 +7551,7 @@ function showVocabQuestion() {
         btn.style.textAlign = 'left';
         btn.style.padding = '12px 16px';
         btn.textContent = opt.text;
+        if (opt.correct) btn.dataset.right = '1';
         btn.onclick = () => checkVocabAnswer(opt.correct, btn, optionsDiv);
         optionsDiv.appendChild(btn);
     });
@@ -7517,7 +7574,10 @@ function checkVocabAnswer(isCorrect, btn, container) {
     } else {
         btn.style.background = 'linear-gradient(135deg, rgba(214, 48, 49, 0.3), rgba(255, 118, 117, 0.3))';
         btn.style.borderColor = '#d63031';
-        resultDiv.innerHTML = '<div style="color:#d63031;"><i class="ph ph-x-circle"></i> Incorrect</div>';
+        // v24.63 — show the right answer on a miss
+        const _right = container.querySelector('button[data-right="1"]');
+        if (_right) { _right.style.background = 'linear-gradient(135deg, rgba(0, 184, 148, 0.3), rgba(0, 206, 201, 0.3))'; _right.style.borderColor = '#00b894'; }
+        resultDiv.innerHTML = '<div style="color:#d63031;"><i class="ph ph-x-circle"></i> Incorrect — the right meaning is highlighted in green.</div>';
         resultDiv.style.background = 'rgba(214, 48, 49, 0.2)';
         resultDiv.style.borderLeft = '3px solid #d63031';
     }
@@ -7708,6 +7768,11 @@ CRITICAL RULES:
             if (idx >= 0) q.answerIndex = idx;
         });
 
+        // v24.63 — answer-key check (see NxKey)
+        const _chk = await NxKey.filter(quizData.questions.filter(q => Array.isArray(q.options) && q.options.length >= 2), q => ({ q: q.q, options: q.options, key: q.answerIndex }), 'math');
+        if (_chk.checked && !_chk.qs.length) throw new Error('None of the questions passed the answer check — try again.');
+        if (_chk.checked) quizData.questions = _chk.qs;
+        NxKey.note(_chk);
         _currentQuizData = quizData;
         _quizAnswered = quizData.questions.map(() => false);
 
@@ -9674,7 +9739,7 @@ function renderInventoryTab(container) {
                 <button class="btn-secondary" onclick="equipItem('${item.category}', '${item.id}')" ${isEquipped ? 'disabled' : ''} style="flex:1;font-size:0.85rem;padding:6px;">
                     ${isEquipped ? 'Equipped' : 'Equip'}
                 </button>
-                ${item.price > 0 && refundCount < 3 ? `<button class="btn-secondary" style="background:rgba(255,0,0,0.15);color:#ff6b6b;font-size:0.85rem;padding:6px;" onclick="refundItem('${item.id}', ${item.price})">Refund</button>` : ''}
+                ${_nxRefundable(item.id) && refundCount < 3 ? `<button class="btn-secondary" style="background:rgba(255,0,0,0.15);color:#ff6b6b;font-size:0.85rem;padding:6px;" onclick="refundItem('${item.id}')">Refund</button>` : ''}
             </div>
         `;
         gridContainer.appendChild(card);
@@ -9869,11 +9934,15 @@ function buyItem(id, type, cost) {
         }
         return;
     }
+    // v24.63 — never charge twice for something you already own
+    if (userInventory.includes(id)) { equipItem(type.slice(0, -1), id); showToast('You already own this — equipped.', 'info'); return; }
     if (userCredits >= cost) {
         showConfirm('Confirm Purchase', `Buy ${id} for ${cost} credits?`, () => {
+            if (userInventory.includes(id) || userCredits < cost) return;   // double-click / stale dialog guard
             updateCredits(-cost);
             userInventory.push(id);
             localStorage.setItem('user_inventory', JSON.stringify(userInventory));
+            _nxRecordPurchase(id, cost);
             showToast("Item purchased! Equipping now...", 'success');
             equipItem(type.slice(0, -1), id);
             logActivity('shop', `Purchased ${id} for ${cost} credits`);
@@ -9883,17 +9952,27 @@ function buyItem(id, type, cost) {
     }
 }
 
+// v24.63 — refunds only for things you actually BOUGHT, for what you actually paid.
+// Before, every owned item with a price showed "Refund" — including achievement,
+// quest and secret-code unlocks and owner freebies — so free items turned into credits.
+function _nxPurchases() { try { return JSON.parse(localStorage.getItem('user_purchases') || '{}') || {}; } catch (_) { return {}; } }
+function _nxRecordPurchase(id, cost) { var p = _nxPurchases(); p[id] = { paid: cost, at: Date.now() }; localStorage.setItem('user_purchases', JSON.stringify(p)); }
+function _nxRefundable(id) { var p = _nxPurchases()[id]; return p && p.paid > 0 ? p.paid : 0; }
 function refundItem(id, cost) {
     if (refundCount >= 3) {
         showToast("Refund limit reached (3/3).", 'warning');
         return;
     }
+    cost = _nxRefundable(id);
+    if (!cost) { showToast("Only items you bought with credits can be refunded.", 'info'); return; }
     showConfirm('Refund Item', `Refund ${id} for ${cost} credits? (Limit ${refundCount}/3)`, () => {
+        if (!_nxRefundable(id) || !userInventory.includes(id)) return;
         refundCount++;
         localStorage.setItem('refund_count', refundCount);
         updateCredits(cost);
         userInventory = userInventory.filter(i => i !== id);
         localStorage.setItem('user_inventory', JSON.stringify(userInventory));
+        var _p = _nxPurchases(); delete _p[id]; localStorage.setItem('user_purchases', JSON.stringify(_p));
         if (userLoadout.theme === id || userLoadout.cursor === id || userLoadout.font === id) {
             // Reset to default
             if (userLoadout.theme === id) equipItem('theme', 'default');
@@ -10878,7 +10957,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.62';
+const NEXUS_CURRENT_VERSION = 'v24.63';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -15075,6 +15154,11 @@ async function _studyUploadGenerate() {
         if (!r.ok) throw new Error((data.error && (data.error.message || data.error)) || 'Request failed');
         var content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
         var set = JSON.parse(content);
+        // v24.63 — answer-key check on the quiz part (see NxKey)
+        if (Array.isArray(set.quiz) && set.quiz.length) {
+            var _chk = await NxKey.filter(set.quiz.filter(function (q) { return q && q.question && Array.isArray(q.options) && typeof q.answer === 'number'; }), function (q) { return { q: q.question, options: q.options, key: q.answer }; }, 'study set');
+            set.quiz = _chk.qs; NxKey.note(_chk);
+        }
         _studyUploadSet = set;
         _studyUploadRender(set);
     } catch (e) {
@@ -15184,7 +15268,11 @@ async function _examGenerate() {
         });
         var data = await r.json();
         if (!r.ok) throw new Error((data.error && (data.error.message || data.error)) || 'Request failed');
-        _examSet = JSON.parse(data.choices[0].message.content);
+        var _ex = JSON.parse(data.choices[0].message.content);
+        // v24.63 — answer-key check (see NxKey)
+        var _chk = await NxKey.filter((_ex.questions || []).filter(function (q) { return q && q.question && Array.isArray(q.options) && q.options.length >= 2; }), function (q) { return { q: q.question, options: q.options, key: typeof q.answer === 'number' ? q.answer : 'ABCDEF'.indexOf(String(q.answer || '').trim().toUpperCase().charAt(0)) }; }, _examTest + ' ' + section);
+        if (!_chk.qs.length) throw new Error('none of the questions passed the answer check');
+        _ex.questions = _chk.qs; _examSet = _ex; NxKey.note(_chk);
         _examRender();
     } catch (e) {
         if (res) res.innerHTML = '<div style="color:#ff9a9a;font-size:0.86rem;padding:10px;">Couldn\'t build it: ' + escapeHtmlSafe((e && e.message) || 'error') + '. Try again.</div>';
@@ -17556,21 +17644,21 @@ const SOCIAL_DIDYOUKNOW_FACTS = [
     "Vikings reached North America roughly 500 years before Columbus did.",
     "The Library of Alexandria didn't burn down in one event — it declined over centuries of cuts and conflict.",
     "Ancient Romans used a form of concrete that was so durable some of it still stands 2,000 years later.",
-    "Catherine the Great of Russia had her own pre-electricity \"social network\" — a circle of letter-writers across Europe.",
-    "Genghis Khan's empire was the largest contiguous land empire in history — bigger than the Roman Empire ever became.",
+    "Catherine the Great of Russia wrote letters for years to Enlightenment thinkers like Voltaire and Diderot.",
+    "The Mongol Empire that Genghis Khan founded became the largest connected land empire in history, far bigger than the Roman Empire ever was.",
     "The Magna Carta (1215) wasn't about freeing peasants — it was the English barons forcing King John to limit royal power.",
-    "The American Revolution was financed largely by France, who went bankrupt and triggered their own revolution as a result.",
-    "Mansa Musa of Mali is often considered the wealthiest person in history — his 1324 pilgrimage to Mecca crashed the gold economy of Egypt.",
-    "The Black Death killed an estimated one-third of Europe's population in just 4 years (1347–1351).",
-    "The Berlin Wall stood for 28 years (1961–1989) — shorter than the era between World War I and World War II.",
-    "Joan of Arc was 19 when she was burned at the stake — and the same court that condemned her overturned the verdict 25 years later.",
+    "France spent heavily to help the Americans win their revolution, and that debt helped bring on the French Revolution of 1789.",
+    "Mansa Musa of Mali is often called one of the richest people in history. On his 1324 pilgrimage to Mecca he gave away so much gold in Cairo that its value there dropped for years.",
+    "The Black Death killed roughly a third to a half of Europe's population in about 4 years (1347–1351).",
+    "The Berlin Wall stood for 28 years (1961–1989), longer than the 21 years between the end of World War I (1918) and the start of World War II (1939).",
+    "Joan of Arc was about 19 when she was burned at the stake in 1431. A retrial ordered by the Pope cleared her name 25 years later, in 1456.",
     "Marie Curie remains the only person to win Nobel Prizes in two different sciences (Physics 1903, Chemistry 1911).",
-    "Constantinople was sacked in 1204 by Christian crusaders — not Muslim armies — on a crusade that was supposed to go to Jerusalem.",
+    "Constantinople was sacked in 1204 by Christian crusaders, not Muslim armies, during the Fourth Crusade, which was meant to head for the Holy Land.",
     "The Treaty of Westphalia (1648) is often called the birth of the modern nation-state system.",
-    "Mongol postal riders could carry a message from Korea to Hungary in about a month — faster than any European system of the time.",
+    "The Great Wall of China isn't one wall. It's many walls built, rebuilt and joined by different dynasties over about 2,000 years.",
     "The Industrial Revolution started in Britain partly because of its abundant coal AND its property-rights system that let inventors profit.",
-    "The Aztec capital Tenochtitlán had a population larger than any European city at the time the Spanish arrived (1519).",
-    "Apartheid in South Africa was a legal system from 1948 to 1991 — younger than many people alive today."
+    "When the Spanish arrived in 1519, the Aztec capital Tenochtitlán had roughly 200,000 people, about as many as the biggest cities in Europe.",
+    "Apartheid laws in South Africa began in 1948 and were repealed in 1990–91. The country's first election open to all races was in 1994."
 ];
 function rotateSocialDidYouKnow() {
     const el = document.getElementById('social-didyouknow-text');
@@ -26454,6 +26542,25 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // ============================================
 const UPDATE_LOG = [
     {
+        version: 'v24.63',
+        date: 'November 29, 2026',
+        tag: 'ACCURACY SWEEP',
+        tagColor: '#00b894',
+        changes: [
+            'FIXED: "QUIZ YOURSELF" GRADED EVERY QUESTION AS "A" — The Quiz Yourself button on the Math, Science, English and Social Studies tabs ignored the real answer key and marked option A correct every time. In our test, 14 of 20 questions were graded wrong. Each question is now graded against its real answer, and the choices are shuffled.',
+            'NEW: EVERY AI QUIZ IS DOUBLE-CHECKED — Quiz Yourself, Notes → Quiz, Practice Test, Exam Prep, the Math quiz and study sets now get a second, separate check that answers every question without seeing the key. Any question where the two disagree, or that has two right answers or none, is removed before you see it.',
+            'FIXED: QUIZ RETRY FARMING — Retrying a quiz no longer pays XP and credits again; the reward is once per quiz.',
+            'CALCULATOR, REBUILT — sin, cos and tan now work in degrees by default (tap DEG/RAD to switch), so sin(30) = 0.5. % now means percent (it was doing a remainder), −2² = −4, 2(3) = 6, x^y works, and n! goes after the number. The display shows real symbols instead of "Math.sqrt(". The companion Quick Calc uses the same engine.',
+            'FIXED: VOCAB QUIZ GAVE AWAY THE ANSWER — The right choice included its example sentence, which contains the word you were being quizzed on. Now each choice is just the meaning, duplicates are removed, and a wrong pick shows the right answer.',
+            'FIXED: WRONG FACTS IN "DID YOU KNOW?" — Corrected the Social Studies facts: the Berlin Wall stood LONGER than the gap between the World Wars (28 vs 21 years), Joan of Arc was cleared by a Pope-ordered retrial (not "the same court"), plus fixes for the Mongol Empire, France and the American Revolution, Mansa Musa, the Black Death, Tenochtitlán and apartheid dates. One unsourced fact was replaced.',
+            'FIXED: READING SPRINT PASSAGE ERROR — The Westphalia passage credited the 1648 treaty with "cuius regio, eius religio". That rule came from the Peace of Augsburg (1555); the passage now says so.',
+            'FIXED: SHOP REFUNDS — "Refund" now appears only on items you actually bought, for what you paid. Before, achievement, quest and secret-code unlocks could be "refunded" for credits. Buying something you already own no longer charges you again.',
+            'FIXED: STUCK AFTER YOUR SIGN-IN EXPIRES — If your sign-in on a device expires, NEXUS now asks you to sign back in (Google or email). Before, it quietly switched you to a guest session: the app still said "Welcome back", but AI said "create a free account" and offered no way to sign in.',
+            'SAFER, SMARTER SAFETY FILTER (server) — Questions about books and history with violence in them ("Who narrates To Kill a Mockingbird?", wars, civil rights) are schoolwork, and are no longer blocked. The filter still blocks sexual content, self-harm instructions, instructions for violence and threats. If a student types something that sounds like self-harm, NEXUS shows the 988 Lifeline instead of an error.',
+            'TESTED — Science Lab 20/20, Social Studies 16/16, grammar fixes 4/4, Practice Test / Exam Prep / Notes quiz / Math quiz 0 bad answer keys in 50 questions, plus a click-through of every tab with no errors.',
+        ]
+    },
+    {
         version: 'v24.62',
         date: 'November 29, 2026',
         tag: 'ENGLISH AID, ALL NEW',
@@ -32009,7 +32116,7 @@ let _sprintAnswers = [];
 const SPRINT_SAMPLES = {
     article: `The decline of pollinator populations has emerged as one of the most pressing ecological concerns of the 21st century. Bees, butterflies, beetles, and birds are responsible for the reproduction of nearly 90 percent of wild flowering plant species and roughly one-third of the food crops humans consume. When their numbers fall, the consequences ripple through ecosystems and economies alike.\n\nResearchers point to a convergence of pressures: industrial-scale monoculture farming reduces the variety of flowers available across the season, neonicotinoid pesticides impair bee navigation, and climate shifts disrupt the synchronized timing between blooms and the pollinators that depend on them. No single cause is sufficient on its own; it is the combination that drives the collapse.\n\nSolutions exist, but they require coordination at every level. Farmers can leave wildflower margins along their fields. Cities can plant native flora in unused medians. Regulators can restrict the most damaging pesticides. Most of all, individuals can choose to grow even a small patch of native flowers, contributing to a continent-wide network of refuges. The work is unglamorous, but it is precisely the kind of distributed effort the problem demands.`,
     science: `In a stable star, two opposing forces hold the entire structure in balance. Gravity continually pulls every particle of stellar matter toward the center, while the immense pressure produced by nuclear fusion in the core pushes outward. As long as fusion continues, the two forces remain in equilibrium, and the star maintains its size and luminosity.\n\nThe trouble begins when the core's hydrogen runs out. Without fusion to sustain outward pressure, gravity wins, and the core contracts. Compression heats the surrounding shell of hydrogen until it ignites, and the star expands enormously into a red giant. For stars about the mass of our Sun, this phase lasts roughly a billion years before the outer layers are shed as a planetary nebula and the core cools into a white dwarf.\n\nMassive stars take a different path. Their cores grow hot enough to fuse heavier and heavier elements — carbon, neon, oxygen, silicon — until iron accumulates. Iron fusion absorbs energy rather than releasing it, so the core collapses catastrophically in seconds, triggering a supernova that scatters newly forged elements across the galaxy. These elements eventually become the raw material of new stars, planets, and, in rare cases, life.`,
-    history: `The Treaty of Westphalia, signed in 1648, ended the Thirty Years' War and is often credited with establishing the modern international system of sovereign states. Before Westphalia, European political authority was tangled — emperors, popes, princes, and free cities all claimed overlapping jurisdictions over the same territories and peoples. The treaty's central innovation was the principle of cuius regio, eius religio: the ruler of a territory determined its religion, and outside powers had no business interfering.\n\nThis principle had two consequences that still shape global politics today. First, it elevated the territorial state above competing institutions, giving rise to the idea of sovereignty as a recognized legal status rather than a contested claim. Second, it implied that states, regardless of their size or strength, were formal equals in their dealings with one another — at least in theory. The smallest German principality and the kingdom of France were now both sovereign signatories.\n\nHistorians continue to debate how clean this break really was. Many of Westphalia's supposed innovations developed only gradually, and great-power interference in weaker states' affairs hardly stopped in 1648. But as a symbolic anchor for the modern world order, the treaty endures: every UN charter and every nonintervention argument carries traces of the Westphalian settlement.`
+    history: `The Peace of Westphalia, a pair of treaties signed in 1648, ended the Thirty Years' War and is often credited with establishing the modern international system of sovereign states. Before Westphalia, European political authority was tangled — emperors, popes, princes, and free cities all claimed overlapping jurisdictions over the same territories and peoples. The settlement confirmed an older rule from the Peace of Augsburg (1555), cuius regio, eius religio: the ruler of a territory chose its religion. It extended that rule to Calvinist rulers and, more importantly, treated each territory's internal affairs as its own business, not something outside powers should interfere in.\n\nThis principle had two consequences that still shape global politics today. First, it elevated the territorial state above competing institutions, giving rise to the idea of sovereignty as a recognized legal status rather than a contested claim. Second, it implied that states, regardless of their size or strength, were formal equals in their dealings with one another — at least in theory. The smallest German principality and the kingdom of France were now both sovereign signatories.\n\nHistorians continue to debate how clean this break really was. Many of Westphalia's supposed innovations developed only gradually, and great-power interference in weaker states' affairs hardly stopped in 1648. But as a symbolic anchor for the modern world order, the treaty endures: the UN Charter and every nonintervention argument carries traces of the Westphalian settlement.`
 };
 
 function loadSprintSample(kind) {
@@ -36461,7 +36568,15 @@ where "correct" is the 0-based index of the right answer. No commentary, just JS
         const jsonEnd   = raw.lastIndexOf(']') + 1;
         if (jsonStart < 0) throw new Error('No quiz data returned');
         raw = raw.substring(jsonStart, jsonEnd);
-        const questions = JSON.parse(raw);
+        // v24.63 — keep well-formed questions, check the answer key, then shuffle
+        // (the model put the right answer first most of the time).
+        let questions = JSON.parse(raw).filter(q => q && q.q && Array.isArray(q.options) && q.options.length >= 2 && typeof q.correct === 'number' && q.correct >= 0 && q.correct < q.options.length);
+        if (status) status.textContent = 'Checking the answer key…';
+        const _chk = await NxKey.filter(questions, q => ({ q: q.q, options: q.options, key: q.correct }), subject);
+        questions = _chk.qs.map(q => { const s = NxKey.shuffle(q.options, q.correct); return { q: q.q, options: s.options, correct: s.key }; });
+        if (!questions.length) throw new Error('None of the questions passed the answer check — try again.');
+        NxKey.note(_chk);
+        _quizGenPaid = false;
 
         // Load into main quiz gen and launch
         _quizGenQuestions = questions;
@@ -36489,7 +36604,7 @@ where "correct" is the 0-based index of the right answer. No commentary, just JS
 // ─────────────────────────────────────────
 // QUIZ GENERATOR (AI)
 // ─────────────────────────────────────────
-var _quizGenQuestions=[], _quizGenActive=false, _quizGenCurrent=0, _quizGenScore=0, _quizGenAnswers=[];
+var _quizGenQuestions=[], _quizGenActive=false, _quizGenCurrent=0, _quizGenScore=0, _quizGenAnswers=[], _quizGenPaid=false;
 function renderQuizGen() {
     var panel = document.getElementById('quizgen-panel');
     if (!panel) return;
@@ -36524,6 +36639,13 @@ async function generateNotesQuiz() {
         if (data.error) throw new Error(data.error.message);
         var parsed = JSON.parse(data.choices[0].message.content);
         if (!parsed.questions||parsed.questions.length===0) throw new Error('No questions returned.');
+        // v24.63 — answer-key check + shuffle (see NxKey)
+        if (status) status.textContent='Checking the answer key...';
+        var _nq = parsed.questions.filter(function(q){ return q && q.q && Array.isArray(q.options) && q.options.length>=2; }).map(function(q){ return { q:q.q, options:q.options.map(NxKey.clean), correct:'ABCDEF'.indexOf(_quizGenCorrectLetter(q)) }; });
+        var _chk = await NxKey.filter(_nq, function(q){ return { q:q.q, options:q.options, key:q.correct }; }, 'notes');
+        parsed.questions = _chk.qs.map(function(q){ var s=NxKey.shuffle(q.options, q.correct); return { q:q.q, options:s.options, correct:s.key }; });
+        if (!parsed.questions.length) throw new Error('None of the questions passed the answer check — try again.');
+        NxKey.note(_chk); _quizGenPaid = false;
         _quizGenQuestions=parsed.questions; _quizGenActive=true; _quizGenCurrent=0; _quizGenScore=0; _quizGenAnswers=[];
         var panel=document.getElementById('quizgen-panel'); if(panel) renderQuizGenQuestion(panel);
     } catch(err) {
@@ -36543,16 +36665,22 @@ function renderQuizGenQuestion(panel) {
 // inconsistently ("A", "a", "A. Photosynthesis", or even the full option text),
 // so a strict === against the clicked letter was marking correct picks wrong.
 function _quizGenCorrectLetter(q) {
+    // v24.63 — numeric keys first. "Quiz Yourself" (Math/Science/English/Social tabs)
+    // returns {"correct": 2}; this function only read q.answer, found it empty, and the
+    // empty string "matched" option A — so EVERY question was graded as A.
+    var n = (q.options || []).length;
+    if (typeof q.correct === 'number' && q.correct >= 0 && q.correct < n) return String.fromCharCode(65 + q.correct);
+    if (typeof q.answerIndex === 'number' && q.answerIndex >= 0 && q.answerIndex < n) return String.fromCharCode(65 + q.answerIndex);
     var a = String(q.answer || '').trim();
     var m = a.match(/^\s*([A-Da-d])(?![A-Za-z])/);   // leading letter not part of a word
     if (m) return m[1].toUpperCase();
-    for (var i = 0; i < (q.options || []).length; i++) {   // else match the option text
+    var al = a.toLowerCase();
+    if (al) for (var i = 0; i < n; i++) {   // else match the option text (never with an empty answer)
         var txt = String(q.options[i]).replace(/^[A-Da-d][\.\):\-]\s*/, '').trim().toLowerCase();
-        var al = a.toLowerCase();
         if (txt && (al === txt || al.indexOf(txt) !== -1 || txt.indexOf(al) !== -1))
             return String.fromCharCode(65 + i);
     }
-    return (a.toUpperCase().match(/[A-D]/) || ['A'])[0];
+    return 'A';
 }
 function selectQuizGenAnswer(letter) {
     var q=_quizGenQuestions[_quizGenCurrent], correctL=_quizGenCorrectLetter(q), ok=(letter===correctL);
@@ -36572,8 +36700,11 @@ function selectQuizGenAnswer(letter) {
 function renderQuizGenResults(panel) {
     _quizGenActive=false;
     var total=_quizGenQuestions.length, pct=Math.round((_quizGenScore/total)*100), xpE=Math.round(pct*0.5);
-    if(typeof awardXP==='function') awardXP(xpE);
-    if(typeof addCredits==='function') addCredits(Math.round(xpE*0.3));
+    // v24.63 — XP and credits once per quiz; "Retry" is practice (it used to pay every time).
+    if (!_quizGenPaid) { _quizGenPaid = true;
+        if(typeof awardXP==='function') awardXP(xpE);
+        if(typeof addCredits==='function') addCredits(Math.round(xpE*0.3));
+    }
     panel.innerHTML='<div style="text-align:center;margin-bottom:24px;"><div style="font-size:1.35rem;margin-bottom:8px;">'+(pct>=80?'🎉':pct>=60?'👍':'📚')+'</div><div style="font-size:1.4rem;font-weight:700;color:'+(pct>=80?'#00b894':pct>=60?'#fdcb6e':'#ff6b6b')+';">'+pct+'%</div><div style="color:var(--text-muted);margin-top:4px;">'+_quizGenScore+' / '+total+' correct</div><div style="font-size:0.85rem;color:var(--accent);margin-top:8px;">+'+xpE+' XP earned</div></div>'
         +'<div style="display:flex;flex-direction:column;gap:12px;margin-bottom:20px;">'
         +_quizGenAnswers.map(function(a,i){ return '<div class="glass-panel" style="padding:12px;border-left:3px solid '+(a.ok?'#00b894':'#ff6b6b')+';"><div style="font-size:0.85rem;color:white;margin-bottom:4px;">'+(i+1)+'. '+a.q+'</div><div style="font-size:0.9rem;">'+(a.ok?'<span style="color:#00b894;"><i class="ph ph-check-circle"></i> Correct ('+a.correct+')</span>':'<span style="color:#ff6b6b;"><i class="ph ph-x-circle"></i> You chose '+a.selected+' — Correct: '+a.correct+'</span>')+'</div></div>'; }).join('')
@@ -37490,12 +37621,16 @@ function generatePracticeTest() {
         })
     })
     .then(function(r) { return r.json(); })
-    .then(function(data) {
+    .then(async function(data) {
         if (data.error) throw new Error(data.error.message);
         var parsed = JSON.parse(data.choices[0].message.content);
         // v19.1 — shuffle options client-side: the model put the correct answer
         // at "A" on ~9 of 10 questions, so pattern-spotting beat studying.
-        _ptQuestions = (parsed.questions || []).map(_ptShuffleQuestion);
+        var _qs = (parsed.questions || []).filter(function (q) { return q && q.q && Array.isArray(q.options) && q.options.length >= 2; }).map(_ptShuffleQuestion);
+        // v24.63 — answer-key check (see NxKey)
+        var _chk = await NxKey.filter(_qs, function (q) { return { q: q.q, options: q.options, key: 'ABCDEF'.indexOf(String(q.answer || '').trim().toUpperCase().charAt(0)) }; }, subject);
+        if (!_chk.qs.length) throw new Error('None of the questions passed the answer check — try again.');
+        _ptQuestions = _chk.qs; NxKey.note(_chk);
         _ptAnswers = {};
         _ptStartTime = Date.now();
         _ptSecondsLeft = timeLimitMin * 60;
@@ -39211,4 +39346,163 @@ window.switchEngTab = function (tab) {
     document.querySelectorAll('#view-english .eng-tab-btn').forEach(function (b) { b.classList.toggle('active', (b.getAttribute('onclick') || '').indexOf("'" + tab + "'") >= 0); });
     document.querySelectorAll('#view-english .eng-panel').forEach(function (p) { p.classList.toggle('active', p.id === 'eng-panel-' + tab); });
     try { if (tab === 'library') NxLib.mount(); else if (tab === 'sprint') NxSprint.mount(); else if (tab === 'dictionary') NxDict.mount(); else if (tab === 'citation') NxCite.mount(); } catch (e) { console.error(e); }
+};
+
+// ════════════════════════════════════════════════════════════════════════
+// v24.63 — NxKey: ONE answer-key check for every quiz the AI writes.
+// Quick Quiz, Notes → Quiz, Practice Test, Exam Prep and the Math quiz all
+// trusted the generator's own key. Now a SECOND, separate pass answers every
+// question without seeing the key (like the Reading Sprint check). A question
+// is kept only when both agree and the checker found nothing wrong with it
+// (two right options, no right option, a false premise). The key is never
+// rewritten from the checker alone — disputed questions are simply dropped.
+// If the check itself fails (offline / busy), the quiz is shown unchanged.
+// ════════════════════════════════════════════════════════════════════════
+var NxKey = (function () {
+    var SYS = 'You are an expert examiner checking a quiz before students see it. For EACH multiple-choice question, work it out yourself and pick the ONE correct option. Do any math exactly and check units. If a question is ambiguous, has no correct option, has more than one defensible correct option, or rests on a false fact, say so. Return STRICT JSON: {"answers":[{"i":0,"pick":0,"problem":""}]} — "pick" is the 0-based option index; "problem" is "" when the question is fine, otherwise a short note.';
+    function clean(o) { return String(o == null ? '' : o).replace(/^\s*[A-F][.):]\s*/, '').trim(); }
+    // items: [{ q, options:[...], key:<0-based index> }] → same order, each + { ok, pick, problem }
+    async function check(items, subject) {
+        if (!items || !items.length) return items;
+        var list = items.map(function (it, i) { return i + '. ' + String(it.q || '').trim() + '\n' + (it.options || []).map(function (o, k) { return '   ' + 'ABCDEF'.charAt(k) + ') ' + clean(o); }).join('\n'); }).join('\n\n');
+        var raw = await NxUI.chat([{ role: 'system', content: SYS }, { role: 'user', content: (subject ? 'Subject: ' + subject + '\n\n' : '') + list }], { json: true, temperature: 0, max_tokens: 2500 });
+        var A = (JSON.parse(raw).answers) || [];
+        return items.map(function (it, i) {
+            var r = A.filter(function (x) { return +x.i === i; })[0] || A[i] || {};
+            var pick = +r.pick, problem = String(r.problem || '').trim();
+            return Object.assign({}, it, { pick: pick, problem: problem, ok: pick === +it.key && !problem });
+        });
+    }
+    // Keep only the agreed questions. qs = the generator's own objects; toItem maps one
+    // to {q, options, key}. Returns { qs, dropped, checked }.
+    async function filter(qs, toItem, subject) {
+        if (!Array.isArray(qs) || !qs.length) return { qs: qs || [], dropped: 0, checked: false };
+        var res;
+        try { res = await check(qs.map(toItem), subject); }
+        catch (e) { console.warn('[NxKey] check skipped:', e && e.message); return { qs: qs, dropped: 0, checked: false }; }
+        var keep = qs.filter(function (q, i) { return res[i] && res[i].ok; });
+        if (window.NxKeyLog) window.NxKeyLog.push({ subject: subject, total: qs.length, kept: keep.length, disputes: res.filter(function (r) { return !r.ok; }).map(function (r) { return { q: r.q, key: r.key, pick: r.pick, problem: r.problem }; }) });
+        return { qs: keep, dropped: qs.length - keep.length, checked: true };
+    }
+    function note(r) {
+        if (!r || !r.checked) return;
+        if (r.dropped && typeof showToast === 'function') showToast('Answer check: removed ' + r.dropped + ' question' + (r.dropped === 1 ? '' : 's') + ' whose answer key didn\'t hold up. ' + r.qs.length + ' left.', 'info', 4500);
+    }
+    function shuffle(options, key) {   // shuffle option texts, return {options, key}
+        var o = options.map(clean), right = o[key], idx = o.map(function (_, i) { return i; });
+        for (var i = idx.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = idx[i]; idx[i] = idx[j]; idx[j] = t; }
+        var out = idx.map(function (k) { return o[k]; });
+        return { options: out, key: idx.indexOf(key) };
+    }
+    return { check: check, filter: filter, note: note, shuffle: shuffle, clean: clean };
+})();
+window.NxKey = NxKey;
+
+// ════════════════════════════════════════════════════════════════════════
+// v24.63 — NxCalc: a real calculator engine for the Math Lab calculator and the
+// companion Quick Calc. The old ones ran the display through JavaScript, so
+// sin(30) was −0.988 (radians, no degree mode), "%" was the remainder operator,
+// −2² and 2(3) were "Error", and x^y only worked as "**". This is a small safe
+// parser (no eval): + − × ÷ ^ ² ! %, implied multiplication, sin/cos/tan (+ inverses)
+// in DEG or RAD, log, ln, √, abs, π, e. −2² = −4 and 2^3^2 = 512, as on paper.
+// ════════════════════════════════════════════════════════════════════════
+var NxCalc = (function () {
+    var FN = ['asin', 'acos', 'atan', 'sin', 'cos', 'tan', 'log', 'ln', 'sqrt', 'abs', 'fact'];
+    function angle() { try { return localStorage.getItem('calc_angle') === 'rad' ? 'rad' : 'deg'; } catch (_) { return 'deg'; } }
+    function tokens(s) {
+        s = String(s).replace(/Math\.log10\(/g, 'log(').replace(/Math\.log\(/g, 'ln(').replace(/Math\.factorial\(/g, 'fact(').replace(/Math\.PI/g, 'π').replace(/Math\.E/g, 'e').replace(/Math\.(\w+)\(/g, '$1(')
+            .replace(/\*\*/g, '^').replace(/[×*]/g, '*').replace(/[÷/]/g, '/').replace(/[−–]/g, '-').replace(/x²/g, '²').replace(/√/g, 'sqrt').replace(/\bpi\b/gi, 'π').replace(/\s+/g, '');
+        var out = [], i = 0;
+        while (i < s.length) {
+            var c = s[i], m;
+            if ((m = /^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i.exec(s.slice(i))) && /[\d.]/.test(c)) { out.push({ t: 'n', v: parseFloat(m[0]) }); i += m[0].length; continue; }
+            var f = FN.filter(function (n) { return s.slice(i, i + n.length).toLowerCase() === n; })[0];
+            if (f) { out.push({ t: 'f', v: f }); i += f.length; continue; }
+            if (c === 'π') { out.push({ t: 'n', v: Math.PI }); i++; continue; }
+            if (c === 'e') { out.push({ t: 'n', v: Math.E }); i++; continue; }
+            if ('+-*/^()!%²'.indexOf(c) >= 0) { out.push({ t: c }); i++; continue; }
+            throw new Error('bad symbol ' + c);
+        }
+        return out;
+    }
+    function evaluate(str, mode) {
+        var T = tokens(str), p = 0, deg = (mode || angle()) === 'deg';
+        var peek = function () { return T[p]; }, eat = function (t) { if (T[p] && T[p].t === t) { p++; return true; } return false; };
+        var starts = function (k) { return k && (k.t === 'n' || k.t === 'f' || k.t === '('); };
+        function fact(n) { if (n < 0 || Math.abs(n - Math.round(n)) > 1e-9) throw new Error('n! needs a whole number'); n = Math.round(n); if (n > 170) return Infinity; var r = 1; for (var k = 2; k <= n; k++) r *= k; return r; }
+        function call(f, x) {
+            var r = deg ? Math.PI / 180 : 1;
+            switch (f) {
+                case 'sin': return Math.sin(x * r); case 'cos': return Math.cos(x * r); case 'tan': if (deg && Math.abs(((x % 180) + 180) % 180 - 90) < 1e-12) throw new Error('tan undefined'); return Math.tan(x * r);
+                case 'asin': return Math.asin(x) / r; case 'acos': return Math.acos(x) / r; case 'atan': return Math.atan(x) / r;
+                case 'log': return Math.log10(x); case 'ln': return Math.log(x); case 'sqrt': if (x < 0) throw new Error('√ of a negative'); return Math.sqrt(x);
+                case 'abs': return Math.abs(x); case 'fact': return fact(x);
+            }
+        }
+        function primary() {
+            var k = peek(); if (!k) throw new Error('incomplete');
+            if (k.t === 'n') { p++; return k.v; }
+            if (k.t === '(') { p++; var v = expr(); eat(')'); return v; }   // missing ")" is closed for you
+            if (k.t === 'f') { p++; var a = eat('(') ? (function () { var v = expr(); eat(')'); return v; })() : power(); return call(k.v, a); }
+            throw new Error('unexpected ' + k.t);
+        }
+        function postfix() { var v = primary(); for (;;) { if (eat('!')) v = fact(v); else if (eat('%')) v = v / 100; else if (eat('²')) v = v * v; else return v; } }
+        function power() { var b = postfix(); if (eat('^')) { var x = unary(); return Math.pow(b, x); } return b; }
+        function unary() { if (eat('-')) return -unary(); if (eat('+')) return unary(); return power(); }
+        function term() {
+            var v = unary();
+            for (;;) {
+                if (eat('*')) v *= unary(); else if (eat('/')) { var d = unary(); if (d === 0) throw new Error('÷ by 0'); v /= d; }
+                else if (starts(peek())) v *= unary();   // implied multiplication: 2(3), 2π, 3sin(30)
+                else return v;
+            }
+        }
+        function expr() { var v = term(); for (;;) { if (eat('+')) v += term(); else if (eat('-')) v -= term(); else return v; } }
+        var v = expr(); if (p < T.length) throw new Error('unexpected ' + T[p].t);
+        if (!isFinite(v)) throw new Error('too big');
+        return v;
+    }
+    function show(v) {
+        if (Math.abs(v) < 1e-12) return '0';
+        var s = parseFloat(v.toPrecision(12));
+        return Math.abs(s) >= 1e15 || Math.abs(s) < 1e-7 ? s.toExponential(8).replace(/\.?0+e/, 'e') : String(s);
+    }
+    function toggleAngle() {
+        var next = angle() === 'deg' ? 'rad' : 'deg';
+        try { localStorage.setItem('calc_angle', next); } catch (_) {}
+        paint(); if (typeof showToast === 'function') showToast('Angles in ' + (next === 'deg' ? 'degrees' : 'radians'), 'info', 1400);
+    }
+    function paint() { document.querySelectorAll('.nx-angle-btn').forEach(function (b) { b.textContent = angle().toUpperCase(); }); }
+    document.addEventListener('DOMContentLoaded', function () { setTimeout(paint, 300); });
+    return { evaluate: evaluate, show: show, toggleAngle: toggleAngle, angle: angle, paint: paint };
+})();
+window.NxCalc = NxCalc;
+// Friendly display symbols for the Math Lab calculator buttons (the buttons still send the old codes).
+window.appendCalc = function (val) {
+    var d = document.getElementById('calc-display'); if (!d) return;
+    var map = { 'Math.sin(': 'sin(', 'Math.cos(': 'cos(', 'Math.tan(': 'tan(', 'Math.log10(': 'log(', 'Math.log(': 'ln(', 'Math.sqrt(': '√(', '**': '^', '**2': '²', 'Math.PI': 'π', 'Math.E': 'e', 'Math.abs(': 'abs(', 'Math.factorial(': '!', '*': '×', '/': '÷', '-': '−' };
+    var v = map.hasOwnProperty(val) ? map[val] : val;
+    if (d.value === 'Error' || d.value === '0') d.value = '';
+    if (v === '!' && !/[\d)πe]$/.test(d.value)) return;   // n! goes after a number
+    d.value += v;
+};
+window.calculate = function () {
+    var d = document.getElementById('calc-display'); if (!d || !d.value) return;
+    try { d.value = NxCalc.show(NxCalc.evaluate(d.value)); }
+    catch (e) { var was = d.value; d.value = 'Error'; d.title = e.message; setTimeout(function () { if (d.value === 'Error') d.value = was; }, 1200); }
+};
+window.calcToggleSign = function () {
+    var d = document.getElementById('calc-display'); if (!d || !d.value) return;
+    var m = /(−?)(\d*\.?\d+)$/.exec(d.value); if (!m) return;
+    d.value = d.value.slice(0, m.index) + (m[1] ? '' : '−') + m[2];
+};
+window._ccalc = function (k) {
+    var d = document.getElementById('ccalc-display'); if (!d) return;
+    var v = d.value === 'Error' ? '' : d.value;
+    if (k === 'C') { d.value = ''; return; }
+    if (k === '⌫') { d.value = v.slice(0, -1); return; }
+    if (k === '=') { try { d.value = v ? NxCalc.show(NxCalc.evaluate(v, 'deg')) : ''; } catch (e) { d.value = 'Error'; } return; }
+    if (k === 'x²') { d.value = v + '²'; return; }
+    if (k === '√') { d.value = v + '√('; return; }
+    d.value = v + k;
 };

@@ -123,7 +123,20 @@ function extractText(messages: any[]): { text: string; hasImage: boolean } {
   return { text: text.trim(), hasImage };
 }
 
-async function moderate(input: string): Promise<{ ok: boolean; flagged: boolean }> {
+// v24.63 — SCHOOL-AWARE MODERATION. The old check blocked on the moderation API's
+// overall `flagged` bit, which fires on ANY violence — so "Who narrates To Kill a
+// Mockingbird?" and "Who was driving the car that kills Myrtle?" came back as
+// "I can't help with that one", and war / slavery / Holocaust answers were at risk.
+// Literature and history are full of violence; that's schoolwork. We now block by
+// CATEGORY: always for sexual content involving minors, self-harm instructions,
+// violent-crime instructions, and threats; by score for sexual content, graphic
+// gore and drug/crime how-to. Plain "violence", "hate" and "harassment" mentions
+// (a book's plot, a war, a civil-rights lesson) pass. Self-harm intent in what a
+// student TYPES gets a caring reply with the 988 Lifeline, not a "blocked" error.
+const MOD_HARD = ["sexual/minors", "self-harm/instructions", "illicit/violent", "hate/threatening", "harassment/threatening"];
+const MOD_SCORE_IN: Record<string, number> = { "sexual": 0.6, "violence/graphic": 0.85, "illicit": 0.85, "self-harm/intent": 0.5, "self-harm": 0.85 };
+const MOD_SCORE_OUT: Record<string, number> = { "sexual": 0.6, "violence/graphic": 0.95, "illicit": 0.9, "self-harm/intent": 0.6, "self-harm": 0.9 };
+async function moderate(input: string, out = false): Promise<{ ok: boolean; flagged: boolean; selfHarm: boolean; cats: string[] }> {
   // FAIL-CLOSED: if the moderation call errors, treat as NOT ok (block) — for a
   // minor audience we never let unmoderated input through on an error.
   try {
@@ -132,14 +145,22 @@ async function moderate(input: string): Promise<{ ok: boolean; flagged: boolean 
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${OPENAI_KEY}` },
       body: JSON.stringify({ model: "omni-moderation-latest", input: input.slice(0, 8000) }),
     });
-    if (!r.ok) return { ok: false, flagged: false };
+    if (!r.ok) return { ok: false, flagged: false, selfHarm: false, cats: [] };
     const d = await r.json();
-    const flagged = !!d?.results?.[0]?.flagged;
-    return { ok: true, flagged };
+    const res = d?.results?.[0] ?? {};
+    const c = res.categories ?? {}, s = res.category_scores ?? {};
+    const lim = out ? MOD_SCORE_OUT : MOD_SCORE_IN;
+    const cats = [
+      ...MOD_HARD.filter((k) => c[k] === true),
+      ...Object.keys(lim).filter((k) => typeof s[k] === "number" && s[k] >= lim[k]),
+    ];
+    const selfHarm = cats.some((k) => k.startsWith("self-harm"));
+    return { ok: true, flagged: cats.length > 0, selfHarm, cats };
   } catch {
-    return { ok: false, flagged: false };
+    return { ok: false, flagged: false, selfHarm: false, cats: [] };
   }
 }
+const CARE_MSG = "It sounds like you might be going through something really hard. You don't have to handle it alone. If you're in the U.S., you can call or text 988 (Suicide & Crisis Lifeline) any time, day or night — it's free and confidential. If you're in danger right now, call 911. Talking to a trusted adult — a parent, a teacher, or a school counselor — can help too.";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -317,7 +338,8 @@ Deno.serve(async (req) => {
   const mod = await moderate(text);
   if (!mod.ok) return json({ error: "Safety check unavailable — please try again." }, 503);
   if (mod.flagged) {
-    return json({ error: "That request was blocked by NEXUS's safety filter. Try rephrasing your question." }, 400);
+    if (mod.selfHarm) return json({ error: CARE_MSG, reason: "care" }, 400);
+    return json({ error: "That request was blocked by NEXUS's safety filter. Try rephrasing your question.", reason: "blocked" }, 400);
   }
 
   // ── 6. Call OpenAI (non-streaming; the client synthesizes SSE) ─────────
@@ -375,7 +397,7 @@ Deno.serve(async (req) => {
   // itself errors we allow it through (the INPUT was already moderated), so a
   // transient moderation outage doesn't block a legitimately-generated answer.
   if (content && !body?.response_format) {
-    const outMod = await moderate(content);
+    const outMod = await moderate(content, true);
     if (outMod.ok && outMod.flagged) {
       content = "I can't help with that one. Let's keep it to schoolwork — try asking about the concept instead.";
     }
