@@ -107,20 +107,26 @@ function json(body: unknown, status = 200) {
 // Pull plain text out of the OpenAI messages array (content may be a string OR an
 // array of {type:'text'|'image_url', ...} parts for vision). Images are ignored
 // for moderation text but their presence forces gpt-4o.
-function extractText(messages: any[]): { text: string; hasImage: boolean } {
-  let text = "";
+// v24.66 — also return what the STUDENT wrote (role "user") and their latest message.
+// Moderation reads only the student's words: the system prompt is NEXUS's own text,
+// and the app adds the student's last few questions to it as "memory" — so one
+// flagged question used to trip the filter on every request after it.
+function msgText(c: any): string {
+  if (typeof c === "string") return c;
+  if (Array.isArray(c)) return c.filter((p: any) => p?.type === "text").map((p: any) => p.text ?? "").join(" ");
+  return "";
+}
+function extractText(messages: any[]): { text: string; hasImage: boolean; userText: string; lastUser: string } {
+  let text = "", userText = "", lastUser = "";
   let hasImage = false;
   for (const m of messages ?? []) {
     const c = m?.content;
-    if (typeof c === "string") text += " " + c;
-    else if (Array.isArray(c)) {
-      for (const part of c) {
-        if (part?.type === "text") text += " " + (part.text ?? "");
-        if (part?.type === "image_url") hasImage = true;
-      }
-    }
+    const t = msgText(c);
+    text += " " + t;
+    if (m?.role === "user") { userText += " " + t; lastUser = t; }
+    if (Array.isArray(c) && c.some((p: any) => p?.type === "image_url")) hasImage = true;
   }
-  return { text: text.trim(), hasImage };
+  return { text: text.trim(), hasImage, userText: userText.trim(), lastUser: lastUser.trim() };
 }
 
 // v24.63 — SCHOOL-AWARE MODERATION. The old check blocked on the moderation API's
@@ -187,7 +193,7 @@ Deno.serve(async (req) => {
   const messages = Array.isArray(body?.messages) ? body.messages : [];
   if (!messages.length) return json({ error: "No messages." }, 400);
 
-  const { text, hasImage } = extractText(messages);
+  const { text, hasImage, userText, lastUser } = extractText(messages);
   if (text.length > 24_000) return json({ error: "Message too long." }, 413);
 
   // ── 3. Model routing ───────────────────────────────────────────────────
@@ -335,10 +341,18 @@ Deno.serve(async (req) => {
   }
 
   // ── 5. Input moderation (FAIL-CLOSED) ──────────────────────────────────
-  const mod = await moderate(text);
+  // Student's words only (fall back to everything if a feature sent no user turn).
+  const mod = await moderate(userText || text);
   if (!mod.ok) return json({ error: "Safety check unavailable — please try again." }, 503);
   if (mod.flagged) {
-    if (mod.selfHarm) return json({ error: CARE_MSG, reason: "care" }, 400);
+    // The caring reply is for what they JUST wrote — an earlier turn in a chat
+    // shouldn't make every later answer a crisis message.
+    if (mod.selfHarm) {
+      const now = lastUser && lastUser !== userText ? await moderate(lastUser) : mod;
+      if (now.ok && now.selfHarm) return json({ error: CARE_MSG, reason: "care" }, 400);
+      if (now.ok && !now.flagged) { /* earlier turn only → answer normally (output is still moderated) */ }
+      else return json({ error: "That request was blocked by NEXUS's safety filter. Try rephrasing your question.", reason: "blocked" }, 400);
+    } else
     return json({ error: "That request was blocked by NEXUS's safety filter. Try rephrasing your question.", reason: "blocked" }, 400);
   }
 

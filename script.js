@@ -1275,6 +1275,9 @@ async function callHostedAI(opts) {
     if (!resp.ok) {
         // When the trial cap is hit, pop the one-tap prompt to verify email /
         // make an account instead of just showing a dead-end error.
+        if ((data.reason === 'blocked' || data.reason === 'care') && window.NexusMemory && NexusMemory.forget) {
+            try { var _lu = [].concat(opts.messages || []).reverse().find(function (m) { return m && m.role === 'user'; }); if (_lu) NexusMemory.forget(typeof _lu.content === 'string' ? _lu.content : ''); } catch (_) {}
+        }
         if (data.reason === 'verify_email' && typeof _nexusShowVerifyEmailPrompt === 'function') _nexusShowVerifyEmailPrompt(data.error, 'verify');
         // v24.63 — a linked account on a guest session = expired sign-in, not a new user
         else if ((data.reason === 'make_account' || resp.status === 401) && _nxLinkedEmail()) _nexusReconnectPrompt();
@@ -1484,6 +1487,17 @@ const NexusMemory = {
     },
     clear: function () {
         try { localStorage.removeItem(NexusMemory._turnsKey); localStorage.removeItem('nexus_profile_mem'); } catch (_) {}
+    },
+    // v24.66 — drop a question the safety filter refused, so it isn't fed back into
+    // every later prompt as "Recently worked on…" (that made one flagged question
+    // block — or show the crisis message on — the next 8 answers).
+    forget: function (q) {
+        try {
+            var c = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 240); if (!c) return;
+            var arr = JSON.parse(localStorage.getItem(NexusMemory._turnsKey) || '[]');
+            var next = arr.filter(function (t) { return t.q !== c; });
+            if (next.length !== arr.length) localStorage.setItem(NexusMemory._turnsKey, JSON.stringify(next));
+        } catch (_) {}
     }
 };
 window.NexusMemory = NexusMemory;
@@ -10977,7 +10991,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.65';
+const NEXUS_CURRENT_VERSION = 'v24.66';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -26561,6 +26575,15 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // AUTO-UPDATING UPDATES TAB
 // ============================================
 const UPDATE_LOG = [
+    {
+        version: 'v24.66',
+        date: 'November 29, 2026',
+        tag: 'SAFETY FILTER FIX',
+        tagColor: '#00cec9',
+        changes: [
+            'FIXED: ONE FLAGGED QUESTION BLOCKED THE NEXT ONES — NEXUS remembers your last few questions so the tutor knows what you\'ve been studying, and that memory was sent along with every new question. The safety check read all of it, so after one flagged question (or one message that sounded like self-harm), the next several answers were blocked or showed the support message too — even "explain photosynthesis". The check now reads only what you just wrote, and a refused question is never saved to memory.',
+        ]
+    },
     {
         version: 'v24.65',
         date: 'November 29, 2026',
