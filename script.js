@@ -988,6 +988,10 @@ async function _bootstrapCloudSession() {
             if (blob && blob.auth_user) {
                 // v19.3 — merge (cloud wins ties) rather than overwrite, so any
                 // progress already on this fresh browser isn't discarded.
+                // v24.67 — first put back THIS device's own copy of the account (history,
+                // shelf, tutor chats, photo…). Those never go to the cloud, so restoring only
+                // the cloud copy lost them — and the next sign-out saved over the device copy.
+                if (typeof restoreAccountState === 'function') { try { restoreAccountState(blob.auth_user); } catch (_) {} }
                 _applySyncBlob(_mergeSyncBlobs(_collectSyncBlob(), blob, true));
                 localStorage.setItem('auth_remember', '1');
                 if (typeof showToast === 'function') showToast('Welcome back — restoring your account…', 'success', 3000);
@@ -10991,7 +10995,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.66';
+const NEXUS_CURRENT_VERSION = 'v24.67';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -26575,6 +26579,16 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // AUTO-UPDATING UPDATES TAB
 // ============================================
 const UPDATE_LOG = [
+    {
+        version: 'v24.67',
+        date: 'November 29, 2026',
+        tag: 'KEEP YOUR HISTORY',
+        tagColor: '#e17055',
+        changes: [
+            'FIXED: SIGNING BACK IN WITH GOOGLE COULD LOSE YOUR HISTORY — Your history, Library shelf, tutor chats and profile photo stay on your device and are never uploaded. After a sign-out, signing back in with Google restored only your cloud backup and skipped this device\'s own copy. The next sign-out then saved over it. Both copies are now restored.',
+            'FIXED: SIGN-UP PRICES DIDN\'T MATCH — The plan step said "$2/mo each, minimum 4", while the modules said $2.50 and the button said "at least 3". It now matches what you\'re actually charged: $2.50 per module, 3 minimum, or everything for $18/mo. (Everything is still free during the beta.)',
+        ]
+    },
     {
         version: 'v24.66',
         date: 'November 29, 2026',
