@@ -615,6 +615,11 @@ function _mergeArrUnion(aStr, bStr, preferB) {
 }
 
 // Merge two blobs. preferIncoming decides who wins the plain "newest" keys.
+// v24.63 — credits are SPENT as well as earned, so "take the larger number" undid purchases:
+// spend 40 here, sign in again, and the cloud copy's higher balance came back. Every credit
+// write now stamps user_credits_ts, and the NEWER balance wins; old blobs without a stamp
+// fall back to the larger number as before.
+function _nxSetCredits(v) { try { localStorage.setItem('user_credits', String(v)); localStorage.setItem('user_credits_ts', String(Date.now())); } catch (_) {} }
 function _mergeSyncBlobs(base, incoming, preferIncoming) {
     base = base || {}; incoming = incoming || {};
     var out = {};
@@ -625,6 +630,8 @@ function _mergeSyncBlobs(base, incoming, preferIncoming) {
         var bv = base[k], iv = incoming[k];
         if (bv === undefined) { out[k] = iv; return; }
         if (iv === undefined) { out[k] = bv; return; }
+        if (k === 'user_credits' && base.user_credits_ts && incoming.user_credits_ts) { out[k] = (+incoming.user_credits_ts >= +base.user_credits_ts) ? iv : bv; return; }
+        if (k === 'user_credits_ts') { out[k] = String(Math.max(+bv || 0, +iv || 0)); return; }
         if (_SYNC_MAX_KEYS.has(k)) {
             var bn = parseFloat(bv), inn = parseFloat(iv);
             if (isFinite(bn) && isFinite(inn)) { out[k] = String(Math.max(bn, inn)); return; }
@@ -2430,7 +2437,7 @@ function applyDevAccountPerks() {
     const currentCredits = parseInt(localStorage.getItem('user_credits') || '0', 10);
     const targetCredits = Math.max(currentCredits, 30000);
     if (typeof userCredits !== 'undefined') userCredits = targetCredits;
-    localStorage.setItem('user_credits', String(targetCredits));
+    if (targetCredits !== currentCredits) _nxSetCredits(String(targetCredits));   // stamp only a real change
 
     // Every shop item across every category — including all secret/mythic/nexus
     // entries that don't appear in the public shop (e.g. the 6 legacy companions,
@@ -2575,7 +2582,7 @@ function grantStarterGold(tier) {
     if (localStorage.getItem(flagKey)) return 0;
     const amount = (tier === 'pro' || tier === 'owner') ? PRO_STARTER_GOLD : ACCESS_STARTER_GOLD;
     userCredits += amount;
-    localStorage.setItem('user_credits', userCredits);
+    _nxSetCredits(userCredits);
     localStorage.setItem(flagKey, '1');
     const display = document.getElementById('credit-display');
     if (display) display.innerText = `Credits: ${userCredits}`;
@@ -3343,8 +3350,13 @@ async function enforceSingleSession() {
         return;
     }
     // Different IP. If the stored session is recent (within 30 min), warn.
+    // v24.63 — this check lives in THIS browser's storage, so a different IP only means
+    // this same browser changed networks (school wifi → home, phone hotspot). It used to
+    // pop a confirm() and sign you out on Cancel — and in places where pop-ups are
+    // blocked, Cancel is automatic. The server-side single-session check (v237) does the
+    // real cross-device job, so here we just record the new network and carry on.
     const RECENT_WINDOW_MS = 30 * 60 * 1000;
-    if (now - storedTs < RECENT_WINDOW_MS) {
+    if (false && now - storedTs < RECENT_WINDOW_MS) {
         const proceed = confirm(
             `Another active session was detected from a different network (IP ending in ${storedIP.slice(-7)}). ` +
             `Continuing here will sign that session out. Continue?`
@@ -3524,7 +3536,7 @@ const PER_USER_KEYS = [
     // v19.1 — were missing: flashcard decks + the tutor chat transcript survived
     // both account-switching AND "Delete My Account & All Data" (privacy leak on
     // shared computers — the delete modal explicitly promises decks are erased).
-    'flashcard_decks', 'tutor_session', 'store_history', 'refund_count', 'user_purchases',
+    'flashcard_decks', 'tutor_session', 'store_history', 'refund_count', 'user_purchases', 'user_credits_ts',
     'teaching_board_session', // v239 — Teaching Board chat history is per-account too
     'season_num', 'season_xp', 'season_best_rank', 'season_trophies' // v240 — Leaderboard Seasons state is per-account
 ];
@@ -3568,6 +3580,8 @@ function restoreAccountState(username) {
 }
 
 function signOut() {
+    // v24.63 — record WHAT signed the user out (unexplained sign-outs were impossible to trace)
+    try { if (window._logNexusError) window._logNexusError('signout', (new Error().stack || '').split(/\n/).slice(2, 6).map(function (l) { return l.trim(); }).join(' < ').slice(0, 300)); } catch (_) {}
     // Snapshot current account so re-login can restore it
     const currentUser = localStorage.getItem('auth_user');
     if (currentUser) snapshotAccountState(currentUser);
@@ -4748,7 +4762,7 @@ let scanMode = 'general';
 
 function updateCredits(amount) {
     userCredits += amount;
-    localStorage.setItem('user_credits', userCredits);
+    _nxSetCredits(userCredits);
     const display = document.getElementById('credit-display');
     if (display) display.innerText = `Credits: ${userCredits}`;
     const shopPageCreds = document.getElementById('shop-page-credits');
@@ -8249,7 +8263,7 @@ function processV7Refunds() {
 
     if (totalRefund > 0) {
         userCredits += totalRefund;
-        localStorage.setItem('user_credits', userCredits);
+        _nxSetCredits(userCredits);
         localStorage.setItem('user_inventory', JSON.stringify(userInventory));
         localStorage.setItem('user_loadout', JSON.stringify(userLoadout));
 
@@ -8290,7 +8304,7 @@ function claimDailyReward() {
     const totalReward = baseReward + streakBonus;
 
     userCredits += totalReward;
-    localStorage.setItem('user_credits', userCredits);
+    _nxSetCredits(userCredits);
     localStorage.setItem('last_daily_claim', today);
     if (typeof awardXP === 'function') awardXP(40, 'daily'); // daily reward also grants XP
 
@@ -9937,7 +9951,8 @@ function buyItem(id, type, cost) {
     // v24.63 — never charge twice for something you already own
     if (userInventory.includes(id)) { equipItem(type.slice(0, -1), id); showToast('You already own this — equipped.', 'info'); return; }
     if (userCredits >= cost) {
-        showConfirm('Confirm Purchase', `Buy ${id} for ${cost} credits?`, () => {
+        const _nm = ((SHOP_ITEMS[type] || []).find(i => i.id === id) || {}).name || id;   // v24.63 — the name, not the internal id
+        showConfirm('Confirm Purchase', `Buy ${_nm} for ${cost} credits?`, () => {
             if (userInventory.includes(id) || userCredits < cost) return;   // double-click / stale dialog guard
             updateCredits(-cost);
             userInventory.push(id);
@@ -9965,7 +9980,8 @@ function refundItem(id, cost) {
     }
     cost = _nxRefundable(id);
     if (!cost) { showToast("Only items you bought with credits can be refunded.", 'info'); return; }
-    showConfirm('Refund Item', `Refund ${id} for ${cost} credits? (Limit ${refundCount}/3)`, () => {
+    var _nm = id; try { Object.values(SHOP_ITEMS).forEach(function (a) { var f = a.find(function (i) { return i.id === id; }); if (f) _nm = f.name; }); } catch (_) {}
+    showConfirm('Refund Item', `Refund ${_nm} for ${cost} credits? (Refunds used: ${refundCount}/3)`, () => {
         if (!_nxRefundable(id) || !userInventory.includes(id)) return;
         refundCount++;
         localStorage.setItem('refund_count', refundCount);
@@ -10957,7 +10973,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.63';
+const NEXUS_CURRENT_VERSION = 'v24.64';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -26542,6 +26558,18 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // ============================================
 const UPDATE_LOG = [
     {
+        version: 'v24.64',
+        date: 'November 29, 2026',
+        tag: 'SHOP + SIGN-IN FIXES',
+        tagColor: '#fdcb6e',
+        changes: [
+            'FIXED: SPENT CREDITS CAME BACK AFTER SIGNING IN — Cloud sync kept whichever credit balance was HIGHER, so anything you bought since your last backup was "refunded" the next time you signed in. Every credit change is now time-stamped, and the newest balance wins.',
+            'FIXED: RANDOM SIGN-OUTS WHEN YOUR NETWORK CHANGES — An old check compared your internet address with the last one this browser saw. Moving from school wifi to home could pop an "another session was detected" box, and if it was closed, you were signed out. The real one-device-at-a-time check runs on the server, so the old one no longer signs anyone out.',
+            'SHOP — The purchase box now names the item ("Buy Purple Fade for 40 credits?") instead of an internal code like "gradient1", and the item preview scrolls on short screens, so the Purchase button is never cut off.',
+            'The landing page now shows the current version instead of "v19.0".',
+        ]
+    },
+    {
         version: 'v24.63',
         date: 'November 29, 2026',
         tag: 'ACCURACY SWEEP',
@@ -39506,3 +39534,5 @@ window._ccalc = function (k) {
     if (k === '√') { d.value = v + '√('; return; }
     d.value = v + k;
 };
+
+document.addEventListener('DOMContentLoaded', function () { var b = document.getElementById('landing-version'); if (b && typeof NEXUS_CURRENT_VERSION === 'string') b.textContent = NEXUS_CURRENT_VERSION; });

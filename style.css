@@ -4786,3 +4786,6 @@ mark.nxe-fix { background: rgba(0,206,201,0.22); color: #fff; border-radius: 3px
     .nxd-word h2 { font-size: 1.6rem; }
     .nxp-search { flex-direction: column; }
 }
+
+/* v24.63 — the item preview is taller than short windows; let it scroll so Purchase stays reachable */
+#preview-card { overflow-y: auto !important; }
