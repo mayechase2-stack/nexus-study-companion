@@ -546,7 +546,7 @@ window._nexusCareModal = _nexusCareModal;
 // flashcards, notes, practice results, settings) — never these. They are skipped on upload, skipped on
 // download, and stripped from the cloud copy on every sync (removes what older versions uploaded).
 // Keep this list in sync with supabase/migrations/0012_strip_personal_sync.sql and privacy.html.
-const _NX_PRIVATE_KEYS = ['user_dob_', 'auth_email', 'parental_consent_', 'pending_receipt_email', 'emailjs_', 'openai_api_key',
+const _NX_PRIVATE_KEYS = ['nexus_device_session_id', 'user_dob_', 'auth_email', 'parental_consent_', 'pending_receipt_email', 'emailjs_', 'openai_api_key',
     'user_history', 'recent_activities', 'tutor_session', 'teaching_board_session', 'teaching_board_archive',
     'companion_memory', 'companion_chat', 'nexus_mem_turns', 'nexus_profile_mem', 'companion_linked_session',
     'user_profile_pic', 'profile_bio', 'nexus_error_log', 'lib_shelf', 'nexus_classes', 'nexus_active_class', 'quick_note_draft', 'scan_',
@@ -1189,9 +1189,13 @@ document.addEventListener('visibilitychange', function () {
 // the table is missing or there's no cloud session, so it can never lock a user
 // out by accident. The old enforceSingleSession() was localStorage-only and
 // couldn't see another device at all — this is the real, cross-device version.
+// v24.64 — ONE id per BROWSER, not per tab. It lived in sessionStorage (per tab), so a
+// second NEXUS tab looked like a second device: the older tab was 'kicked', and its
+// sign-out cleared the login every tab shares — opening two tabs signed you out.
 function _mySessionId() {
-    var id = sessionStorage.getItem('nexus_session_id');
-    if (!id) { id = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); sessionStorage.setItem('nexus_session_id', id); }
+    var id = '';
+    try { id = localStorage.getItem('nexus_device_session_id') || ''; } catch (_) {}
+    if (!id) { id = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); try { localStorage.setItem('nexus_device_session_id', id); } catch (_) {} }
     return id;
 }
 async function _sessionUser() {
@@ -10973,7 +10977,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.64';
+const NEXUS_CURRENT_VERSION = 'v24.65';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -26557,6 +26561,15 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // AUTO-UPDATING UPDATES TAB
 // ============================================
 const UPDATE_LOG = [
+    {
+        version: 'v24.65',
+        date: 'November 29, 2026',
+        tag: 'TWO TABS, NO SIGN-OUT',
+        tagColor: '#74b9ff',
+        changes: [
+            'FIXED: OPENING NEXUS IN TWO TABS SIGNED YOU OUT — The "one device at a time" check gave every browser TAB its own ID, so a second tab looked like a second device. The first tab got "kicked", and because tabs share one sign-in, that signed out every tab. Tabs in the same browser now count as one device. Signing in on a different device still takes over, as before.',
+        ]
+    },
     {
         version: 'v24.64',
         date: 'November 29, 2026',
