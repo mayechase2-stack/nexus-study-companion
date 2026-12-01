@@ -546,7 +546,7 @@ window._nexusCareModal = _nexusCareModal;
 // flashcards, notes, practice results, settings) — never these. They are skipped on upload, skipped on
 // download, and stripped from the cloud copy on every sync (removes what older versions uploaded).
 // Keep this list in sync with supabase/migrations/0012_strip_personal_sync.sql and privacy.html.
-const _NX_PRIVATE_KEYS = ['nexus_device_session_id', 'user_dob_', 'auth_email', 'parental_consent_', 'pending_receipt_email', 'emailjs_', 'openai_api_key',
+const _NX_PRIVATE_KEYS = ['nexus_device_session_id', 'nx_model_override', 'nx_reasoning_effort', 'nxlab_', 'nxflab_', 'user_dob_', 'auth_email', 'parental_consent_', 'pending_receipt_email', 'emailjs_', 'openai_api_key',
     'user_history', 'recent_activities', 'tutor_session', 'teaching_board_session', 'teaching_board_archive',
     'companion_memory', 'companion_chat', 'nexus_mem_turns', 'nexus_profile_mem', 'companion_linked_session',
     'user_profile_pic', 'profile_bio', 'nexus_error_log', 'lib_shelf', 'nexus_classes', 'nexus_active_class', 'quick_note_draft', 'scan_',
@@ -10995,7 +10995,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.68';
+const NEXUS_CURRENT_VERSION = 'v24.69';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -26580,6 +26580,16 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // ============================================
 const UPDATE_LOG = [
     {
+        version: 'v24.69',
+        date: 'November 30, 2026',
+        tag: 'COURSES: CATCHES MISTAKES',
+        tagColor: '#00b894',
+        changes: [
+            'COURSES CORRECT MISTAKES IN YOUR NOTES — If your slides or notes get a fact wrong, the course notes now say so and give the right answer ("Check this: your notes say glycolysis happens in the mitochondria, but the correct answer is the cytoplasm"), instead of only "verify this". Quiz questions that depend on the mistake are removed by the answer check. Tested with real AI on a real slide deck with a planted error.',
+            'FIXED: TEST SETTINGS COULD FOLLOW YOU BETWEEN DEVICES — Owner-only testing switches (like forcing a specific AI model) were copied into your cloud backup and came back after signing in. They now stay on the device where they were set.',
+        ]
+    },
+    {
         version: 'v24.68',
         date: 'November 30, 2026',
         tag: 'NEW: YOUR OWN COURSES',
@@ -39625,7 +39635,7 @@ var NxCourse = (function () {
     var $ = function (id) { return document.getElementById(id); };
     var me = function () { try { return localStorage.getItem('auth_user') || 'guest'; } catch (_) { return 'guest'; } };
     var uid = function (p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
-    var TRUTH = ' RULES: Use ONLY the SOURCE material below — never add facts, dates, formulas or examples that are not in it. Keep the teacher\'s own terms and methods. If the source seems to contain a mistake, keep what it says but flag it gently ("Check this: your notes say X, but most textbooks say Y"). If something is unclear or missing in the source, say so instead of guessing.';
+    var TRUTH = ' RULES: Use ONLY the SOURCE material below — never add facts, dates, formulas or examples that are not in it. Keep the teacher\'s own terms and methods. ONE EXCEPTION — mistakes: if the source states something that is factually wrong, do NOT repeat it as true. Write it as: "Check this: your notes say X, but the correct answer is Y" (give the real fact, briefly), and never write a question whose answer depends on the mistake. If something is unclear or missing in the source, say so instead of guessing.';
 
     // ─────────── storage (IndexedDB, per account, on this device only) ───────────
     function db() {
