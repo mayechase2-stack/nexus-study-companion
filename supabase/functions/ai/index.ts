@@ -194,7 +194,9 @@ Deno.serve(async (req) => {
   if (!messages.length) return json({ error: "No messages." }, 400);
 
   const { text, hasImage, userText, lastUser } = extractText(messages);
-  if (text.length > 24_000) return json({ error: "Message too long." }, 413);
+  // v24.68 — was 24,000: the Teaching Board prompt alone is ~17k characters, so a lesson
+  // conversation hit "Message too long" after a couple of follow-ups. 60k chars ≈ 15k tokens.
+  if (text.length > 60_000) return json({ error: "Message too long." }, 413);
 
   // ── 3. Model routing ───────────────────────────────────────────────────
   // The client names a tier; map it to the configured model. Images always go

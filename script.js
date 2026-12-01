@@ -10995,7 +10995,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.67';
+const NEXUS_CURRENT_VERSION = 'v24.68';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -26580,6 +26580,20 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // ============================================
 const UPDATE_LOG = [
     {
+        version: 'v24.68',
+        date: 'November 30, 2026',
+        tag: 'NEW: YOUR OWN COURSES',
+        tagColor: '#6C5CE7',
+        changes: [
+            'NEW: IMPORT ANYTHING → A CUSTOM COURSE — Drop in your class notes, PowerPoints (.pptx), Word docs (.docx), PDFs (even scanned ones), photos of your notes, or an old test. NEXUS splits it into lessons and puts the course at the top of Teaching Board. Find it in Teaching Board or the new "Import → course" button in Notebook.',
+            'EVERY LESSON GETS: Notes written from your material, Flashcards you can save to your decks, a 6-question Quiz (score 70% to mark the lesson done), and "Teach me", which starts a Teaching Board lesson that teaches from YOUR material: your teacher\'s examples, terms and methods.',
+            'A UNIT TEST LIKE YOUR REAL ONES — If you import a past test or worksheet, the unit test copies its style. Every quiz and test goes through the answer-key double-check before you see it.',
+            'BUILT ONLY FROM WHAT YOU GAVE IT — Lessons show which slides or pages they came from, the AI is told never to add facts that aren\'t in your material, and if your notes look like they contain a mistake, it points that out instead of repeating it.',
+            'PRIVATE — Your files are read on your device, and courses are saved on this device only (never uploaded), separately for each account.',
+            'FIXED: LONG TEACHING BOARD LESSONS FAILED — After a few follow-up questions, a lesson could stop with "Message too long". Old turns are now trimmed instead, and the server allows longer lessons.',
+        ]
+    },
+    {
         version: 'v24.67',
         date: 'November 29, 2026',
         tag: 'KEEP YOUR HISTORY',
@@ -36280,6 +36294,9 @@ function startTeachingTopic(presetTopic) {
     if (depthSel && depthSel.value) _teachSetDepth(depthSel.value, false);   // honor the intro depth pick
     _teachHistory = [];
     _teachSessionId = 'ts_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    // v24.68 — started from an imported course? attach that lesson's own material to THIS session
+    _teachCourseCtx = (window._teachCourseArm && Date.now() - window._teachCourseArm.armedAt < 8000) ? { sid: _teachSessionId, text: window._teachCourseArm.text } : null;
+    window._teachCourseArm = null;
     _teachTitle = topic.slice(0, 70);
     const intro = document.getElementById('teach-intro');
     const session = document.getElementById('teach-session');
@@ -36352,8 +36369,11 @@ async function _teachGenerate(retryCount) {
     const subjectLine = _teachSubject ? ('\n\nThe student says this is for: ' + _teachSubject + '.') : '';
     // send only role+content (history items may carry a local display label)
     const messages = [
-        { role: 'system', content: NEXUS_TEACHING_BOARD_PROMPT + subjectLine + _teachDepthDirective() }
+        { role: 'system', content: NEXUS_TEACHING_BOARD_PROMPT + subjectLine + _teachDepthDirective() + ((_teachCourseCtx && _teachCourseCtx.sid === _teachSessionId) ? _teachCourseCtx.text : '') }
     ].concat(_teachHistory.slice(-16).map(function (m) { return { role: m.role, content: m.content }; }));
+    // v24.68 — keep the whole request under the server's size cap: drop the oldest turns
+    // (never the system prompt or the newest question) instead of failing with 'Message too long'.
+    (function () { var len = function () { return messages.reduce(function (n, m) { return n + String(m.content || '').length; }, 0); }; while (len() > 48000 && messages.length > 3) messages.splice(1, 1); })();
 
     // v24.38 — one bubble from the start: a gentle "writing" indicator, then the
     // lesson types itself out INTO this same bubble (no sudden pop-in).
@@ -39586,3 +39606,402 @@ window._ccalc = function (k) {
 };
 
 document.addEventListener('DOMContentLoaded', function () { var b = document.getElementById('landing-version'); if (b && typeof NEXUS_CURRENT_VERSION === 'string') b.textContent = NEXUS_CURRENT_VERSION; });
+
+// ════════════════════════════════════════════════════════════════════════
+// v24.68 — NxCourse: IMPORT ANYTHING → A CUSTOM COURSE IN TEACHING BOARD
+// A student drops in notes, slides (.pptx), Word docs, PDFs, photos of notes or
+// old tests. NEXUS reads them on the device, splits the material into lessons,
+// and every lesson gets Notes · Flashcards · Quiz · Teach me — built ONLY from
+// what they imported (each part shows the slide/page it came from). Quizzes go
+// through the NxKey answer check. A unit test copies the style of any real tests
+// they imported. Courses live in this browser (IndexedDB), per account, and are
+// never uploaded — same privacy rule as history.
+// ════════════════════════════════════════════════════════════════════════
+var _teachCourseCtx = null;
+var NxCourse = (function () {
+    var DB = 'nexus_courses', SUBJECTS = ['Math', 'Science', 'English', 'Social Studies', 'Other'];
+    var S = { list: [], open: null, lesson: null, tab: 'notes', busy: {}, err: {}, quiz: {}, imp: null, flip: {} };
+    var E = function (s) { return NxUI.esc(s); };
+    var $ = function (id) { return document.getElementById(id); };
+    var me = function () { try { return localStorage.getItem('auth_user') || 'guest'; } catch (_) { return 'guest'; } };
+    var uid = function (p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
+    var TRUTH = ' RULES: Use ONLY the SOURCE material below — never add facts, dates, formulas or examples that are not in it. Keep the teacher\'s own terms and methods. If the source seems to contain a mistake, keep what it says but flag it gently ("Check this: your notes say X, but most textbooks say Y"). If something is unclear or missing in the source, say so instead of guessing.';
+
+    // ─────────── storage (IndexedDB, per account, on this device only) ───────────
+    function db() {
+        return new Promise(function (res, rej) {
+            if (!window.indexedDB) return rej(new Error('This browser can\'t save courses.'));
+            var r = indexedDB.open(DB, 1);
+            r.onupgradeneeded = function () { var d = r.result; if (!d.objectStoreNames.contains('courses')) d.createObjectStore('courses', { keyPath: 'id' }).createIndex('owner', 'owner'); };
+            r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); };
+        });
+    }
+    async function all() {
+        var d = await db();
+        return new Promise(function (res) {
+            var out = [], tx = d.transaction('courses', 'readonly');
+            tx.objectStore('courses').index('owner').openCursor(IDBKeyRange.only(me())).onsuccess = function (e) { var c = e.target.result; if (c) { out.push(c.value); c.continue(); } else res(out.sort(function (a, b) { return b.updated - a.updated; })); };
+            tx.onerror = function () { res([]); };
+        });
+    }
+    async function put(c) { c.updated = Date.now(); var d = await db(); return new Promise(function (res, rej) { var tx = d.transaction('courses', 'readwrite'); tx.objectStore('courses').put(c); tx.oncomplete = function () { res(); }; tx.onerror = function () { rej(tx.error); }; }); }
+    async function del(id) { var d = await db(); return new Promise(function (res) { var tx = d.transaction('courses', 'readwrite'); tx.objectStore('courses').delete(id); tx.oncomplete = function () { res(); }; tx.onerror = function () { res(); }; }); }
+
+    // ─────────── reading files (all on the device) ───────────
+    function loadScript(src, globalName) {
+        if (window[globalName]) return Promise.resolve(window[globalName]);
+        return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = src; s.onload = function () { res(window[globalName]); }; s.onerror = function () { rej(new Error('Could not load the file reader.')); }; document.head.appendChild(s); });
+    }
+    var zip = function () { return loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', 'JSZip'); };
+    function paras(xml, pTag, tTag) {   // paragraphs of an Office XML part → array of strings
+        var doc = new DOMParser().parseFromString(xml, 'application/xml'), out = [];
+        var ps = doc.getElementsByTagNameNS('*', pTag);
+        for (var i = 0; i < ps.length; i++) {
+            var ts = ps[i].getElementsByTagNameNS('*', tTag), line = '';
+            for (var j = 0; j < ts.length; j++) line += ts[j].textContent;
+            line = line.replace(/\s+/g, ' ').trim(); if (line) out.push(line);
+        }
+        return out;
+    }
+    async function readPptx(file) {
+        var Z = await zip(), z = await Z.loadAsync(await file.arrayBuffer());
+        var num = function (n) { return +(/(\d+)\.xml$/.exec(n) || [0, 0])[1]; };
+        var slides = Object.keys(z.files).filter(function (n) { return /^ppt\/slides\/slide\d+\.xml$/.test(n); }).sort(function (a, b) { return num(a) - num(b); });
+        // The real slide ORDER is in presentation.xml (files keep their old numbers after
+        // slides are moved), so "Slide 4" in a lesson matches what the student sees.
+        try {
+            var pres = z.file('ppt/presentation.xml'), rels = z.file('ppt/_rels/presentation.xml.rels');
+            if (pres && rels) {
+                var rd = new DOMParser().parseFromString(await rels.async('string'), 'application/xml'), map = {};
+                [].slice.call(rd.getElementsByTagNameNS('*', 'Relationship')).forEach(function (r) { map[r.getAttribute('Id')] = 'ppt/' + String(r.getAttribute('Target')).replace(/^\/?ppt\//, '').replace(/^\.\.\//, ''); });
+                var pd = new DOMParser().parseFromString(await pres.async('string'), 'application/xml');
+                var order = [].slice.call(pd.getElementsByTagNameNS('*', 'sldId')).map(function (s) { return map[s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') || s.getAttribute('r:id')]; }).filter(function (p) { return p && z.file(p); });
+                if (order.length) slides = order;
+            }
+        } catch (_) {}
+        var segs = [];
+        for (var i = 0; i < slides.length; i++) {
+            var n = num(slides[i]), text = paras(await z.file(slides[i]).async('string'), 'p', 't').join('\n');
+            var nf = null;   // speaker notes: follow the slide's own link to its notes page
+            try { var sr = z.file(slides[i].replace(/slides\/(slide\d+\.xml)$/, 'slides/_rels/$1.rels')); if (sr) { var m = /Target="\.\.\/notesSlides\/(notesSlide\d+\.xml)"/.exec(await sr.async('string')); if (m) nf = z.file('ppt/notesSlides/' + m[1]); } } catch (_) {}
+            if (!nf) nf = z.file('ppt/notesSlides/notesSlide' + n + '.xml');
+            if (nf) { var notes = paras(await nf.async('string'), 'p', 't').filter(function (l) { return !/^\d+$/.test(l); }).join(' '); if (notes) text += '\nSpeaker notes: ' + notes; }
+            if (text.trim()) segs.push({ label: 'Slide ' + (i + 1), text: text });
+        }
+        return segs;
+    }
+    async function readDocx(file) {
+        var Z = await zip(), z = await Z.loadAsync(await file.arrayBuffer()), f = z.file('word/document.xml');
+        if (!f) throw new Error('That Word file looks empty.');
+        var lines = paras(await f.async('string'), 'p', 't'), segs = [], cur = '', n = 0;
+        lines.forEach(function (l) { if ((cur + l).length > 1100 && cur) { segs.push({ label: 'Part ' + (++n), text: cur }); cur = ''; } cur += l + '\n'; });
+        if (cur.trim()) segs.push({ label: 'Part ' + (++n), text: cur });
+        return segs;
+    }
+    function shrink(src, max) {   // image/canvas → JPEG data URL, longest side ≤ max
+        return new Promise(function (res, rej) {
+            var draw = function (img, w, h) { var k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.82)); };
+            if (src instanceof HTMLCanvasElement) return draw(src, src.width, src.height);
+            var i = new Image(); i.onload = function () { draw(i, i.naturalWidth, i.naturalHeight); }; i.onerror = function () { rej(new Error('Could not open that image.')); }; i.src = src;
+        });
+    }
+    async function transcribe(dataUrl) {
+        // JSON mode on purpose: free-form calls get the app's tutoring add-ons injected,
+        // which would make the model comment instead of copying.
+        var out = await NxUI.chat([{ role: 'system', content: 'You transcribe a page of a student\'s class material (notes, slides, a worksheet or a test). Copy ALL the text exactly, top to bottom, keeping headings and numbering. Write math as plain text (x^2, 3/4, sqrt(x)). For each diagram, chart or picture add one line: [Diagram: what it shows]. Return STRICT JSON: {"text":"the full transcription, with \\n line breaks"}. No commentary.' }, { role: 'user', content: [{ type: 'text', text: 'Transcribe this page.' }, { type: 'image_url', image_url: { url: dataUrl } }] }], { json: true, temperature: 0, max_tokens: 3000 });
+        return String(JSON.parse(out).text || '');
+    }
+    async function readPdf(file, note) {
+        var lib = await _loadPdfJs(), pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise, segs = [], pages = Math.min(pdf.numPages, 60);
+        for (var p = 1; p <= pages; p++) { var tc = await (await pdf.getPage(p)).getTextContent(); var t = tc.items.map(function (it) { return it.str; }).join(' ').replace(/\s+/g, ' ').trim(); if (t) segs.push({ label: 'p. ' + p, text: t }); }
+        var chars = segs.reduce(function (n, s) { return n + s.text.length; }, 0);
+        if (chars < pages * 60) {   // a scan (no selectable text) → read the pages as images
+            segs = []; var scan = Math.min(pages, 10);
+            for (var q = 1; q <= scan; q++) {
+                note('Reading scanned page ' + q + ' of ' + scan + '…');
+                var page = await pdf.getPage(q), vp = page.getViewport({ scale: 1.6 }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+                await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+                var tx = await transcribe(await shrink(c, 1600)); if (tx.trim()) segs.push({ label: 'p. ' + q, text: tx });
+            }
+            if (pages > scan) segs.push({ label: 'note', text: '(Only the first ' + scan + ' scanned pages were read.)' });
+        }
+        return segs;
+    }
+    async function readFile(file, note) {
+        var n = (file.name || '').toLowerCase(), t = file.type || '';
+        if (/\.pptx$/.test(n)) return readPptx(file);
+        if (/\.docx$/.test(n)) return readDocx(file);
+        if (/\.pdf$/.test(n) || t === 'application/pdf') return readPdf(file, note);
+        if (/^image\//.test(t) || /\.(png|jpe?g|webp|gif|bmp)$/.test(n)) { note('Reading the photo…'); var url = await new Promise(function (r) { var fr = new FileReader(); fr.onload = function () { r(fr.result); }; fr.readAsDataURL(file); }); return [{ label: 'Photo', text: await transcribe(await shrink(url, 1600)) }]; }
+        if (/\.(txt|md|csv|rtf)$/.test(n) || /^text\//.test(t)) { var tx = await file.text(); return [{ label: 'Notes', text: tx }]; }
+        if (/\.(ppt|doc|key|pages|odp|odt)$/.test(n)) throw new Error('Save it as .pptx, .docx or PDF first, then import it.');
+        throw new Error('That file type isn\'t supported yet.');
+    }
+    function chunk(source, segs) {   // → [{src, label, text}] pieces ≤ ~1200 chars
+        var out = [];
+        segs.forEach(function (sg) {
+            var t = String(sg.text || '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim(); if (!t) return;
+            if (t.length <= 1300) { out.push({ src: source, label: sg.label, text: t }); return; }
+            for (var i = 0, k = 1; i < t.length; i += 1200, k++) out.push({ src: source, label: sg.label + ' (' + k + ')', text: t.slice(i, i + 1200) });
+        });
+        return out;
+    }
+
+    // ─────────── import dialog ───────────
+    function openImport() {
+        if (typeof _gateFeature === 'function' && !_gateFeature('learn')) return;
+        if (!NxUI.paid()) return;
+        if (typeof trackFeature === 'function') trackFeature('course_import');
+        S.imp = { items: [], subject: '', name: '', step: '', err: '' };
+        var old = $('nxcr-import'); if (old) old.remove();
+        var m = document.createElement('div'); m.id = 'nxcr-import'; m.className = 'nxcr-modal';
+        m.innerHTML = '<div class="nxcr-dialog" role="dialog" aria-label="Import to a course">'
+            + '<div class="nxcr-dhead"><div><h2><i class="ph ph-books"></i> Turn your material into a course</h2><p>Notes, slides, Word docs, PDFs, photos of notes, old tests — add as many as you want.</p></div>'
+            + '<button class="nxcr-x" aria-label="Close" onclick="NxCourse.closeImport()"><i class="ph ph-x"></i></button></div>'
+            + '<label class="nxcr-drop" id="nxcr-drop"><input type="file" multiple accept=".pdf,.pptx,.docx,.txt,.md,image/*" onchange="NxCourse.addFiles(this.files);this.value=\'\'">'
+            + '<i class="ph ph-upload-simple"></i><b>Drop files here or tap to choose</b><small>PDF · PowerPoint (.pptx) · Word (.docx) · photos · text</small></label>'
+            + '<textarea id="nxcr-paste" class="nxcr-text" placeholder="…or paste notes, a study guide or test questions here"></textarea>'
+            + '<div id="nxcr-items" class="nxcr-items"></div>'
+            + '<div class="nxcr-row2"><label>Subject<select id="nxcr-subj"><option value="">Figure it out</option>' + SUBJECTS.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select></label>'
+            + '<label>Course name <span>(optional)</span><input id="nxcr-name" placeholder="Unit 4: Cell energy"></label></div>'
+            + '<div id="nxcr-status" class="nxcr-status"></div>'
+            + '<div class="nxcr-dfoot"><span><i class="ph ph-lock-simple"></i> Your files stay on this device.</span><button class="nxcr-run" id="nxcr-build" onclick="NxCourse.build()"><i class="ph ph-sparkle"></i> Build my course</button></div></div>';
+        m.addEventListener('click', function (e) { if (e.target === m) closeImport(); });
+        document.body.appendChild(m);
+        var dz = $('nxcr-drop');
+        ['dragenter', 'dragover'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('on'); }); });
+        ['dragleave', 'drop'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('on'); }); });
+        dz.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files); });
+        var ta = $('nxcr-paste'); ta.addEventListener('paste', function (e) { var f = [].slice.call((e.clipboardData && e.clipboardData.files) || []); if (f.length) { e.preventDefault(); addFiles(f); } });
+    }
+    function closeImport() { if (S.imp && S.imp.building) return; var m = $('nxcr-import'); if (m) m.remove(); S.imp = null; }
+    function renderItems() {
+        var el = $('nxcr-items'); if (!el || !S.imp) return;
+        el.innerHTML = S.imp.items.map(function (it, i) {
+            var st = it.status === 'reading' ? '<i class="ph ph-spinner ph-spin"></i> ' + E(it.note || 'Reading…') : it.status === 'error' ? '<span class="bad"><i class="ph ph-warning-circle"></i> ' + E(it.error) + '</span>' : '<span class="ok"><i class="ph ph-check-circle"></i> ' + it.chunks.length + ' part' + (it.chunks.length === 1 ? '' : 's') + '</span>';
+            return '<div class="nxcr-item"><i class="ph ph-file-text"></i><b>' + E(it.name) + '</b><small>' + st + '</small><button aria-label="Remove ' + E(it.name) + '" onclick="NxCourse.removeItem(' + i + ')"><i class="ph ph-x"></i></button></div>';
+        }).join('');
+    }
+    function addFiles(list) {
+        if (!S.imp) return;
+        [].slice.call(list || []).slice(0, 12).forEach(function (f) {
+            if (f.size > 40 * 1024 * 1024) { S.imp.items.push({ name: f.name, status: 'error', error: 'Too big (over 40 MB).', chunks: [] }); return; }
+            var it = { name: f.name, status: 'reading', chunks: [] }; S.imp.items.push(it); renderItems();
+            readFile(f, function (msg) { it.note = msg; renderItems(); })
+                .then(function (segs) { it.chunks = chunk(f.name, segs); it.status = it.chunks.length ? 'ok' : 'error'; if (!it.chunks.length) it.error = 'No readable text found.'; })
+                .catch(function (e) { it.status = 'error'; it.error = (e && e.message) || 'Could not read it.'; })
+                .then(renderItems);
+        });
+        renderItems();
+    }
+    function removeItem(i) { if (S.imp && !S.imp.building) { S.imp.items.splice(i, 1); renderItems(); } }
+    function status(html) { var el = $('nxcr-status'); if (el) el.innerHTML = html; }
+
+    async function build() {
+        var I = S.imp; if (!I || I.building) return;
+        if (I.items.some(function (it) { return it.status === 'reading'; })) { status('<span class="muted">Still reading your files — one moment…</span>'); return; }
+        var pasted = ($('nxcr-paste') || {}).value || '';
+        var chunks = [];
+        I.items.forEach(function (it) { if (it.status === 'ok') chunks = chunks.concat(it.chunks); });
+        if (pasted.trim()) chunks = chunks.concat(chunk('Pasted notes', [{ label: 'Pasted', text: pasted }]));
+        var total = chunks.reduce(function (n, c) { return n + c.text.length; }, 0);
+        if (total < 150) { status(NxUI.err('Add a file or paste at least a few sentences of notes first.')); return; }
+        if (chunks.length > 260) { chunks = chunks.slice(0, 260); }
+        chunks.forEach(function (c, i) { c.i = i; });
+        I.building = true; var btn = $('nxcr-build'); if (btn) { btn.disabled = true; btn.innerHTML = '<i class="ph ph-spinner ph-spin"></i> Building…'; }
+        status('<i class="ph ph-spinner ph-spin"></i> Finding the lessons in your material…');
+        try {
+            var head = Math.max(90, Math.min(420, Math.floor(17000 / chunks.length)));
+            var list = chunks.map(function (c) { return '[' + c.i + '] (' + c.src + ', ' + c.label + ') ' + c.text.slice(0, head).replace(/\s+/g, ' '); }).join('\n');
+            var subj = ($('nxcr-subj') || {}).value || '', name = (($('nxcr-name') || {}).value || '').trim();
+            var raw = await NxUI.chat([{ role: 'system', content: 'You organize a student\'s OWN class material into a short course. You get numbered excerpts [i] (file, location). Return STRICT JSON: {"subject":"Math|Science|English|Social Studies|Other","title":"short unit title taken from the material","lessons":[{"title":"lesson title in the material\'s own words","summary":"one plain sentence","chunks":[0,1]}],"tests":[3],"testStyle":"if any excerpt is a test, quiz or worksheet: describe its question formats and difficulty in one sentence, else empty"}. Rules: 3 to 10 lessons in a sensible teaching order (foundations first). Every lesson lists the excerpt numbers it is built from, and every excerpt that teaches content belongs to at least one lesson. Put test/quiz/worksheet excerpts in "tests" (they may also support lessons). Use ONLY topics that appear in the excerpts — never add outside topics.' + (subj ? ' The student says the subject is ' + subj + '.' : '') }, { role: 'user', content: list }], { json: true, temperature: 0.2, max_tokens: 2500 });
+            var o = JSON.parse(raw), n = chunks.length;
+            var lessons = (o.lessons || []).map(function (l) { return { id: uid('L'), title: String(l.title || '').slice(0, 90), summary: String(l.summary || '').slice(0, 240), chunks: (l.chunks || []).map(Number).filter(function (x) { return x >= 0 && x < n; }), best: null, done: false }; }).filter(function (l) { return l.title && l.chunks.length; }).slice(0, 10);
+            if (!lessons.length) throw new Error('Couldn\'t find lessons in that material — try adding more of it.');
+            var course = { id: uid('C'), owner: me(), created: Date.now(), title: (name || String(o.title || 'My course')).slice(0, 80), subject: subj || (SUBJECTS.indexOf(o.subject) >= 0 ? o.subject : 'Other'), files: I.items.filter(function (it) { return it.status === 'ok'; }).map(function (it) { return it.name; }).concat(pasted.trim() ? ['Pasted notes'] : []), chunks: chunks, lessons: lessons, tests: (o.tests || []).map(Number).filter(function (x) { return x >= 0 && x < n; }), testStyle: String(o.testStyle || '').slice(0, 300), cache: {}, testBest: null };
+            await put(course);
+            try { if (typeof logActivity === 'function') logActivity('teach', 'Built a course: ' + course.title); } catch (_) {}
+            I.building = false; closeImport();
+            S.open = course; S.lesson = course.lessons[0].id; S.tab = 'notes';
+            await refresh(); render(); showToast('Your course is ready — ' + course.lessons.length + ' lessons.', 'success', 3500);
+            var root = $('nxcr-root'); if (root) root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (e) {
+            I.building = false; if (btn) { btn.disabled = false; btn.innerHTML = '<i class="ph ph-sparkle"></i> Build my course'; }
+            status(NxUI.err(e));
+        }
+    }
+
+    // ─────────── lesson content (made on demand, saved with the course) ───────────
+    function lessonById(c, id) { return c.lessons.filter(function (l) { return l.id === id; })[0]; }
+    function sourceOf(c, ids, max) {
+        var t = ''; (ids || []).forEach(function (i) { var ch = c.chunks[i]; if (ch && t.length < max) t += '[' + ch.label + (c.files.length > 1 ? ', ' + ch.src : '') + ']\n' + ch.text + '\n\n'; });
+        return t.slice(0, max);
+    }
+    function key(kind, lid) { return kind + ':' + lid; }
+    async function make(kind, lid) {
+        var c = S.open; if (!c || !NxUI.paid()) return;
+        var k = key(kind, lid); if (S.busy[k]) return;
+        S.busy[k] = true; S.err[k] = ''; render();
+        try {
+            var L = lid === 'test' ? null : lessonById(c, lid);
+            if (kind === 'notes') {
+                var src = sourceOf(c, L.chunks, 12000);
+                // JSON mode keeps the app-wide "add tips and tricks" add-on out — notes must
+                // contain only what the student's material says.
+                var out = await NxUI.chat([{ role: 'system', content: 'Turn the SOURCE into clear study notes for ONE lesson of a ' + c.subject + ' course: "' + L.title + '". Return STRICT JSON: {"html":"..."} where html is clean HTML only: <h3> for each section, <ul><li> bullets, <strong>key term</strong> — short definition, and worked examples step by step exactly as the source does them. After a fact that comes from a specific place, add it in brackets like (Slide 4) or (p. 2). End with <h3>Key terms</h3>. Short sentences, no walls of text. No markdown.' + TRUTH }, { role: 'user', content: 'SOURCE:\n' + src }], { json: true, temperature: 0.2, max_tokens: 3500 });
+                c.cache[k] = NxUI.html(String(JSON.parse(out).html || ''));
+                if (!NxUI.plain(c.cache[k]).trim()) throw new Error('The notes came back empty — try again.');
+            } else if (kind === 'cards') {
+                var src2 = sourceOf(c, L.chunks, 12000);
+                var raw = await NxUI.chat([{ role: 'system', content: 'Make 6 to 12 flashcards for the lesson "' + L.title + '" from the SOURCE. Return STRICT JSON: {"cards":[{"front":"term or question (short)","back":"answer in 1-2 sentences","where":"Slide 4"}]}. Every card must be answerable from the source.' + TRUTH }, { role: 'user', content: 'SOURCE:\n' + src2 }], { json: true, temperature: 0.2, max_tokens: 2000 });
+                c.cache[k] = (JSON.parse(raw).cards || []).filter(function (x) { return x && x.front && x.back; }).slice(0, 12);
+                if (!c.cache[k].length) throw new Error('Couldn\'t make cards from this lesson — try again.');
+            } else {   // quiz (one lesson) or the unit test
+                var isTest = lid === 'test', ids = [];
+                if (isTest) c.lessons.forEach(function (l) { ids = ids.concat(l.chunks.slice(0, 4)); }); else ids = L.chunks;
+                var src3 = sourceOf(c, ids, isTest ? 14000 : 10000), count = isTest ? 10 : 6;
+                var style = isTest && c.testStyle ? ' Match the style of the student\'s real tests: ' + c.testStyle + ' (multiple-choice only).' : '';
+                var raw2 = await NxUI.chat([{ role: 'system', content: 'Write ' + count + ' multiple-choice questions ' + (isTest ? 'for a unit test covering every lesson of "' + c.title + '"' : 'for the lesson "' + L.title + '"') + ' using the SOURCE. Mix recall with understanding/applying. Return STRICT JSON: {"questions":[{"q":"question","options":["A","B","C","D"],"answer":0,"why":"one sentence explaining the right answer","where":"Slide 4"}]}. Exactly one correct option; wrong options must be clearly wrong per the source.' + style + TRUTH }, { role: 'user', content: 'SOURCE:\n' + src3 }], { json: true, temperature: 0.3, max_tokens: 3500 });
+                var qs = (JSON.parse(raw2).questions || []).filter(function (q) { return q && q.q && Array.isArray(q.options) && q.options.length >= 3 && q.answer >= 0 && q.answer < q.options.length; });
+                var chk = await NxKey.filter(qs, function (q) { return { q: q.q, options: q.options, key: q.answer }; }, c.subject + '. The quiz is based on this source material — answer from it:\n' + src3.slice(0, 7000));
+                qs = chk.qs.map(function (q) { var s = NxKey.shuffle(q.options, q.answer); return { q: q.q, options: s.options, answer: s.key, why: q.why || '', where: q.where || '' }; });
+                if (!qs.length) throw new Error('None of the questions passed the answer check — try again.');
+                c.cache[k] = qs; NxKey.note(chk);
+                S.quiz[k] = {};
+            }
+            await put(c);
+        } catch (e) { S.err[k] = (e && e.message) || String(e); }
+        S.busy[k] = false; render();
+    }
+    function answer(k, qi, oi) {
+        var c = S.open, qs = c && c.cache[k]; if (!qs) return;
+        var st = S.quiz[k] = S.quiz[k] || {}; if (st[qi] != null) return;
+        st[qi] = oi;
+        var answered = Object.keys(st).length;
+        if (answered === qs.length) {
+            var right = qs.filter(function (q, i) { return st[i] === q.answer; }).length, pct = Math.round(100 * right / qs.length);
+            if (k === 'quiz:test') c.testBest = Math.max(c.testBest || 0, pct);
+            else { var L = lessonById(c, k.slice(5)); if (L) { L.best = Math.max(L.best || 0, pct); if (pct >= 70) L.done = true; } }
+            put(c).catch(function () {});
+            if (pct >= 70) showToast('Nice — ' + right + '/' + qs.length + '!', 'success', 2200);
+        }
+        render();
+    }
+    function retake(k) { S.quiz[k] = {}; render(); }
+    function redo(kind, lid) { if (S.open) { delete S.open.cache[key(kind, lid)]; make(kind, lid); } }
+    function teach(lid) {
+        var c = S.open, L = c && lessonById(c, lid); if (!L) return;
+        window._teachCourseArm = { armedAt: Date.now(), text: '\n\nTHE STUDENT\'S OWN CLASS MATERIAL for this lesson (from their imported course "' + c.title + '"). Teach FROM this material: use its examples, terms and methods first, and say when you add anything beyond it. If it seems to contain a mistake, point it out gently.\n---\n' + sourceOf(c, L.chunks, 5000) + '---' };
+        var sel = $('teach-subject'); if (sel) sel.value = ['Math', 'Science', 'English', 'Social Studies'].indexOf(c.subject) >= 0 ? c.subject : '';
+        S.teaching = { course: c.id, lesson: lid };
+        if (typeof switchTab === 'function') switchTab('teach');
+        render();
+        startTeachingTopic(L.title);
+    }
+    function toCards(lid) {
+        var c = S.open, L = c && lessonById(c, lid), cards = c && c.cache[key('cards', lid)]; if (!cards) return;
+        try { var decks = getFlashcardDecks(); decks.unshift({ id: Date.now(), title: (c.title + ' — ' + L.title).slice(0, 70), subject: 'course', createdAt: Date.now(), cards: cards.map(function (x) { return { front: x.front, back: x.back }; }) }); saveFlashcardDecks(decks); showToast('Added to your flashcards.', 'success', 2000); } catch (e) { showToast('Couldn\'t save the cards.', 'error'); }
+    }
+
+    // ─────────── rendering ───────────
+    async function refresh() { try { S.list = await all(); } catch (_) { S.list = []; } if (S.open) { var f = S.list.filter(function (c) { return c.id === S.open.id; })[0]; S.open = f || null; } }
+    function pctDone(c) { var d = c.lessons.filter(function (l) { return l.done; }).length; return Math.round(100 * d / Math.max(1, c.lessons.length)); }
+    function render() {
+        var root = $('nxcr-root'); if (!root) return;
+        var body = $('teach-board-body'), sessionOn = !!S.teaching || (($('teach-session') || {}).style || {}).display === 'flex';
+        if (S.open && !sessionOn) { if (body) body.style.display = 'none'; root.innerHTML = courseView(S.open); return; }
+        if (body) body.style.display = '';
+        if (S.open && sessionOn) { root.innerHTML = '<div class="nxcr-back"><button onclick="NxCourse.backToCourse()"><i class="ph ph-arrow-left"></i> Back to ' + E(S.open.title) + '</button><span>Teaching from your own material</span></div>'; return; }
+        root.innerHTML = shelf();
+    }
+    function shelf() {
+        if (!S.list.length) return '<div class="nxcr-hero"><div><h3><i class="ph ph-books"></i> Turn your notes into a course</h3><p>Import notes, slides, PDFs, photos or an old test — NEXUS builds lessons, notes, flashcards and quizzes from exactly that material.</p></div><button class="nxcr-run" onclick="NxCourse.openImport()"><i class="ph ph-upload-simple"></i> Import</button></div>';
+        return '<div class="nxcr-shelf"><div class="nxcr-shelf-head"><h3><i class="ph ph-books"></i> Your courses</h3><button class="nxcr-run sm" onclick="NxCourse.openImport()"><i class="ph ph-plus"></i> Import</button></div><div class="nxcr-cards">'
+            + S.list.map(function (c) { var p = pctDone(c); return '<button class="nxcr-ccard" onclick="NxCourse.open(\'' + c.id + '\')"><small>' + E(c.subject) + ' · ' + c.lessons.length + ' lessons</small><b>' + E(c.title) + '</b><span class="nxcr-bar"><i style="width:' + p + '%"></i></span><small>' + p + '% done</small></button>'; }).join('')
+            + '</div></div>';
+    }
+    function courseView(c) {
+        var L = lessonById(c, S.lesson) || c.lessons[0], isTest = S.lesson === 'test';
+        var side = '<aside class="nxcr-side"><button class="nxcr-link" onclick="NxCourse.close()"><i class="ph ph-arrow-left"></i> All courses</button>'
+            + '<div class="nxcr-ctitle"><small>' + E(c.subject) + ' · your course</small><h2>' + E(c.title) + '</h2><span class="nxcr-bar"><i style="width:' + pctDone(c) + '%"></i></span></div>'
+            + '<ol class="nxcr-lessons">' + c.lessons.map(function (l, i) { var on = !isTest && l.id === L.id; return '<li><button class="' + (on ? 'on' : '') + '" onclick="NxCourse.pick(\'' + l.id + '\')"><i class="ph ' + (l.done ? 'ph-check-circle ok' : on ? 'ph-play-circle' : 'ph-circle') + '"></i><span>' + (i + 1) + '. ' + E(l.title) + '</span>' + (l.best != null ? '<small>' + l.best + '%</small>' : '') + '</button></li>'; }).join('')
+            + '<li><button class="' + (isTest ? 'on' : '') + '" onclick="NxCourse.pick(\'test\')"><i class="ph ph-exam"></i><span>Unit test' + (c.testStyle ? ' (like your real ones)' : '') + '</span>' + (c.testBest != null ? '<small>' + c.testBest + '%</small>' : '') + '</button></li></ol>'
+            + '<div class="nxcr-files"><small>Built from</small>' + c.files.map(function (f) { return '<span><i class="ph ph-file-text"></i> ' + E(f) + '</span>'; }).join('') + '</div>'
+            + '<button class="nxcr-link danger" onclick="NxCourse.remove()"><i class="ph ph-trash"></i> Delete course</button></aside>';
+        var main;
+        if (isTest) main = '<section class="nxcr-main"><div class="nxcr-lhead"><div><small>Unit test</small><h2>' + E(c.title) + '</h2><p>10 questions across every lesson' + (c.testStyle ? ', in the style of the tests you imported' : '') + '.</p></div></div>' + quizView('test') + '</section>';
+        else {
+            var tabs = [['notes', 'ph-notebook', 'Notes'], ['cards', 'ph-cards', 'Flashcards'], ['quiz', 'ph-list-checks', 'Quiz']];
+            main = '<section class="nxcr-main"><div class="nxcr-lhead"><div><small>Lesson ' + (c.lessons.indexOf(L) + 1) + ' of ' + c.lessons.length + '</small><h2>' + E(L.title) + '</h2><p>' + E(L.summary) + '</p></div><button class="nxcr-run" onclick="NxCourse.teach(\'' + L.id + '\')"><i class="ph ph-chalkboard-teacher"></i> Teach me</button></div>'
+                + '<div class="nxp-seg nxcr-tabs">' + tabs.map(function (t) { return '<button class="' + (S.tab === t[0] ? 'on' : '') + '" onclick="NxCourse.tab(\'' + t[0] + '\')"><i class="ph ' + t[1] + '"></i> ' + t[2] + '</button>'; }).join('') + '</div>'
+                + '<div class="nxcr-pane">' + (S.tab === 'notes' ? notesView(L) : S.tab === 'cards' ? cardsView(L) : quizView(L.id)) + '</div>'
+                + '<p class="nxcr-src"><i class="ph ph-link-simple"></i> From ' + E(sourceLabels(c, L.chunks)) + '</p></section>';
+        }
+        return '<div class="nxcr-course">' + side + main + '</div>';
+    }
+    function sourceLabels(c, ids) {
+        var by = {}; ids.forEach(function (i) { var ch = c.chunks[i]; if (!ch) return; (by[ch.src] = by[ch.src] || []).push(ch.label.replace(/ \(\d+\)$/, '')); });
+        return Object.keys(by).map(function (f) { var u = by[f].filter(function (x, i, a) { return a.indexOf(x) === i; }); return (c.files.length > 1 ? f + ': ' : '') + (u.length > 6 ? u.slice(0, 3).join(', ') + ' … ' + u[u.length - 1] : u.join(', ')); }).join(' · ');
+    }
+    function stateOf(kind, lid, emptyMsg, btn) {
+        var k = key(kind, lid);
+        if (S.busy[k]) return NxUI.busy(kind === 'notes' ? 'Writing your notes from your material…' : kind === 'cards' ? 'Making flashcards…' : 'Writing questions and checking the answer key…');
+        if (S.err[k]) return NxUI.err(S.err[k]) + '<p><button class="nxcr-run sm" onclick="NxCourse.make(\'' + kind + '\',\'' + lid + '\')">Try again</button></p>';
+        if (!S.open.cache[k]) return '<div class="nxe-empty"><i class="ph ' + (kind === 'notes' ? 'ph-notebook' : kind === 'cards' ? 'ph-cards' : 'ph-list-checks') + '"></i><div>' + emptyMsg + '</div><button class="nxcr-run sm" onclick="NxCourse.make(\'' + kind + '\',\'' + lid + '\')">' + btn + '</button></div>';
+        return null;
+    }
+    function notesView(L) {
+        var s = stateOf('notes', L.id, 'Notes for this lesson, written from your material.', 'Make my notes'); if (s) return s;
+        return '<div class="nxe-doc nxcr-notes">' + S.open.cache[key('notes', L.id)] + '</div><div class="nxcr-acts"><button onclick="NxCourse.copyNotes(\'' + L.id + '\')"><i class="ph ph-copy"></i> Copy</button><button onclick="NxCourse.notesToNotebook(\'' + L.id + '\')"><i class="ph ph-note"></i> Add to Notebook</button><button onclick="NxCourse.redo(\'notes\',\'' + L.id + '\')"><i class="ph ph-arrows-clockwise"></i> Rewrite</button></div>';
+    }
+    function cardsView(L) {
+        var s = stateOf('cards', L.id, 'Flashcards from this lesson.', 'Make flashcards'); if (s) return s;
+        var cards = S.open.cache[key('cards', L.id)];
+        return '<div class="nxcr-fc">' + cards.map(function (x, i) { var id = L.id + i, f = !!S.flip[id]; return '<button class="nxcr-card' + (f ? ' flip' : '') + '" onclick="NxCourse.flip(\'' + id + '\')"><span>' + E(f ? x.back : x.front) + '</span><small>' + (f ? E(x.where || '') : 'Tap to flip') + '</small></button>'; }).join('') + '</div>'
+            + '<div class="nxcr-acts"><button onclick="NxCourse.toCards(\'' + L.id + '\')"><i class="ph ph-cards"></i> Save to my flashcards</button><button onclick="NxCourse.redo(\'cards\',\'' + L.id + '\')"><i class="ph ph-arrows-clockwise"></i> New set</button></div>';
+    }
+    function quizView(lid) {
+        var s = stateOf('quiz', lid, lid === 'test' ? 'A 10-question unit test on everything in this course.' : 'A 6-question quiz on this lesson. Score 70% to mark it done.', lid === 'test' ? 'Start the test' : 'Start the quiz'); if (s) return s;
+        var k = key('quiz', lid), qs = S.open.cache[k], st = S.quiz[k] = S.quiz[k] || {}, n = Object.keys(st).length;
+        var right = qs.filter(function (q, i) { return st[i] === q.answer; }).length;
+        var html = qs.map(function (q, i) {
+            var a = st[i];
+            return '<div class="nxcr-q"><p><b>' + (i + 1) + '.</b> ' + E(q.q) + '</p><div class="nxcr-opts">' + q.options.map(function (o, j) {
+                var cls = a == null ? '' : j === q.answer ? 'right' : j === a ? 'wrong' : 'dim';
+                return '<button class="' + cls + '" ' + (a != null ? 'disabled' : '') + ' onclick="NxCourse.answer(\'' + k + '\',' + i + ',' + j + ')">' + E(o) + '</button>';
+            }).join('') + '</div>' + (a != null ? '<p class="nxcr-why ' + (a === q.answer ? 'ok' : 'no') + '"><i class="ph ' + (a === q.answer ? 'ph-check-circle' : 'ph-x-circle') + '"></i> ' + E(q.why) + (q.where ? ' <small>(' + E(q.where) + ')</small>' : '') + '</p>' : '') + '</div>';
+        }).join('');
+        var score = n === qs.length ? '<div class="nxcr-score ' + (right / qs.length >= 0.7 ? 'ok' : '') + '"><b>' + right + '/' + qs.length + '</b> ' + (right / qs.length >= 0.7 ? (lid === 'test' ? 'Great work.' : 'Lesson done!') : 'Review the notes and try again.') + ' <button onclick="NxCourse.retake(\'' + k + '\')">Retake</button><button onclick="NxCourse.redo(\'quiz\',\'' + lid + '\')">New questions</button></div>' : '<p class="nxcr-prog">' + n + ' of ' + qs.length + ' answered</p>';
+        return html + score;
+    }
+
+    // ─────────── public ───────────
+    async function mount() { await refresh(); render(); }
+    var api = {
+        mount: mount, openImport: openImport, closeImport: closeImport, addFiles: addFiles, removeItem: removeItem, build: build,
+        make: make, redo: redo, answer: answer, retake: retake, teach: teach, toCards: toCards,
+        open: async function (id) { await refresh(); S.open = S.list.filter(function (c) { return c.id === id; })[0] || null; if (S.open) { S.lesson = S.open.lessons[0].id; S.tab = 'notes'; } S.teaching = null; render(); },
+        close: function () { S.open = null; S.teaching = null; render(); },
+        pick: function (id) { S.lesson = id; if (id !== 'test' && S.tab === 'quiz' && !S.open.cache[key('quiz', id)]) S.tab = 'notes'; render(); var r = $('nxcr-root'); if (r && window.innerWidth < 900) { var m = r.querySelector('.nxcr-main'); if (m) m.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+        tab: function (t) { S.tab = t; render(); },
+        flip: function (id) { S.flip[id] = !S.flip[id]; render(); },
+        backToCourse: function () { var s = $('teach-session'), i = $('teach-intro'); if (typeof _teachArchiveCurrent === 'function') { try { _teachArchiveCurrent(); } catch (_) {} } if (s) s.style.display = 'none'; if (i) i.style.display = ''; try { if (typeof _teachSetChrome === 'function') _teachSetChrome(false); } catch (_) {} S.teaching = null; render(); },
+        copyNotes: function (lid) { var h = S.open.cache[key('notes', lid)]; if (h) NxUI.copy(NxUI.plain(h), h); },
+        notesToNotebook: function (lid) { var h = S.open.cache[key('notes', lid)], nb = $('notebook-area'), L = lessonById(S.open, lid); if (!h || !nb) return; nb.innerHTML += '<p><strong>— ' + E(S.open.title) + ': ' + E(L.title) + '</strong></p>' + h; try { nb.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {} showToast('Added to your Notebook.', 'success', 1800); },
+        remove: function () {
+            var c = S.open; if (!c) return;
+            showConfirm('Delete course', 'Delete "' + c.title + '" and everything made from it? Your original files aren\'t affected.', async function () { await del(c.id); S.open = null; await refresh(); render(); showToast('Course deleted.', 'info', 1800); });
+        },
+        state: S
+    };
+    return api;
+})();
+window.NxCourse = NxCourse;
+(function () {   // keep the course shelf fresh whenever Teaching Board opens (and per account)
+    var orig = window.switchTab;
+    if (typeof orig === 'function' && !orig._nxcr) {
+        window.switchTab = function (t) { var r = orig.apply(this, arguments); if (t === 'teach') { try { NxCourse.mount(); } catch (_) {} } return r; };
+        window.switchTab._nxcr = true;
+    }
+    document.addEventListener('DOMContentLoaded', function () { setTimeout(function () { try { NxCourse.mount(); } catch (_) {} }, 900); });
+})();
