@@ -4910,3 +4910,26 @@ mark.nxe-fix { background: rgba(0,206,201,0.22); color: #fff; border-radius: 3px
     .nxcr-dfoot .nxcr-run, .nxcr-hero .nxcr-run { width: 100%; }
     .nxcr-lhead .nxcr-run { width: 100%; }
 }
+
+/* v24.70 — NEXUS Plus plan screen + sign-up plan picker */
+.nxpl-dialog { max-width: 520px; }
+.nxpl-status { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: rgba(108,92,231,0.12); border: 1px solid rgba(162,155,254,0.3); color: #e6e9f5; font-size: 0.88rem; }
+.nxpl-status i { color: #fdcb6e; font-size: 1.1rem; }
+.nxpl-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.nxpl-card { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 12px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.03); color: #e6e9f5; cursor: pointer; }
+.nxpl-card.on { border-color: rgba(253,121,168,0.65); background: rgba(108,92,231,0.14); }
+.nxpl-card input { position: absolute; opacity: 0; width: 0; height: 0; }
+.nxpl-card b { color: #fff; font-size: 0.95rem; }
+.nxpl-amt { font-size: 1.5rem; font-weight: 800; color: #fff; line-height: 1.15; }
+.nxpl-amt small { font-size: 0.82rem; font-weight: 500; color: var(--text-muted); }
+.nxpl-note { color: var(--text-muted); font-size: 0.78rem; }
+.nxpl-card.on .nxpl-note { color: #c9cee0; }
+.nxpl-best { position: absolute; top: -9px; right: 10px; padding: 2px 9px; border-radius: 999px; background: linear-gradient(135deg, #6C5CE7, #00CEC9); color: #fff; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.4px; }
+.nxpl-feats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 7px 12px; color: #d8dce5; font-size: 0.86rem; }
+.nxpl-feats i { color: #55efc4; margin-right: 4px; }
+.nxpl-go { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 13px; border: none; border-radius: 12px; background: linear-gradient(135deg, #6C5CE7, #fd79a8); color: #fff; font-weight: 700; font-size: 0.98rem; cursor: pointer; }
+.nxpl-go:disabled { opacity: 0.6; cursor: default; }
+.nxpl-fine { display: block; color: var(--text-muted); font-size: 0.76rem; line-height: 1.5; text-align: center; }
+.nxpl-signup { display: grid; gap: 10px; padding-top: 8px; }
+.nxpl-signup .nxpl-card b { font-size: 0.9rem; }
+@media (max-width: 520px) { .nxpl-cards, .nxpl-feats { grid-template-columns: minmax(0, 1fr); } }

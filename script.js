@@ -10995,7 +10995,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.69';
+const NEXUS_CURRENT_VERSION = 'v24.70';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -25592,7 +25592,9 @@ async function _pbConfirm() {
 // Handle the return from Stripe Checkout.
 document.addEventListener('DOMContentLoaded', function () {
     if (location.search.indexOf('checkout=success') >= 0) {
-        setTimeout(function () { showToast('✅ Subscription active (test mode)! Your modules are set.', 'success', 6000); }, 800);
+        // v24.70 — NEXUS Plus: the webhook can take a few seconds, so re-read the plan twice
+        setTimeout(function () { showToast('✅ Welcome to NEXUS Plus! If this is your first time, your 7-day free trial has started.', 'success', 7000); }, 800);
+        [2000, 7000].forEach(function (ms) { setTimeout(function () { if (typeof _syncEntitlements === 'function') _syncEntitlements(); }, ms); });
         try { history.replaceState({}, '', location.pathname); } catch (_) {}
     } else if (location.search.indexOf('checkout=cancel') >= 0) {
         setTimeout(function () { showToast('Checkout canceled — no charge.', 'info', 3500); }, 800);
@@ -26579,6 +26581,18 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // AUTO-UPDATING UPDATES TAB
 // ============================================
 const UPDATE_LOG = [
+    {
+        version: 'v24.70',
+        date: 'December 6, 2026',
+        tag: 'NEW PRICING: NEXUS PLUS',
+        tagColor: '#fdcb6e',
+        changes: [
+            'ONE SIMPLE PLAN — No more picking modules. There\'s a Free account with every study tool and a daily limit on AI answers, and NEXUS Plus for $7.99/month or $59.99/year (save 37%), with a 7-day free trial. Plus removes the daily limits on AI help and Live Vision and adds the AI companion and every shop item.',
+            'STILL FREE DURING THE BETA — Everything stays unlocked and no card is collected. Pick your plan when you sign up; nothing is charged until paid plans start, and we\'ll email you first.',
+            'MANAGE MY PLAN — Settings → Manage My Plan shows your plan. Once paid plans start, it also lets you start your trial, and manage billing (cancel, switch monthly or yearly, update your card) through Stripe\'s secure page.',
+            'Landing page pricing and FAQ updated to match.',
+        ]
+    },
     {
         version: 'v24.69',
         date: 'November 30, 2026',
@@ -40014,4 +40028,125 @@ window.NxCourse = NxCourse;
         window.switchTab._nxcr = true;
     }
     document.addEventListener('DOMContentLoaded', function () { setTimeout(function () { try { NxCourse.mount(); } catch (_) {} }, 900); });
+})();
+
+// ════════════════════════════════════════════════════════════════════════
+// v24.70 — NxPlan: ONE PLAN. Free + NEXUS Plus ($7.99/mo or $59.99/yr, 7-day trial).
+// Replaces the "$2.50 per module" plan builder. What it means in the app:
+//   • A FREE account gets every study tool; the server limits AI answers per day.
+//   • NEXUS PLUS removes that limit and adds the "Pro" extras (companion, shop).
+//   • During the free beta (FREE_BETA = true) everything is unlocked for everyone
+//     and no one is charged — the plan screen says so. Owners can test checkout.
+// Also fixes two launch bugs: the server marks payers tier "paid", which the old
+// checks didn't recognize (payers would have been locked out), and every feature
+// checked "has paid?", which would have blocked free accounts completely.
+// ════════════════════════════════════════════════════════════════════════
+var NxPlan = (function () {
+    var P = { monthly: 7.99, yearly: 59.99, trial: 7, save: Math.round(100 * (1 - 59.99 / (7.99 * 12))) };
+    var S = { pick: 'yearly', status: null };
+    var $ = function (id) { return document.getElementById(id); };
+    var E = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    var beta = function () { return typeof FREE_BETA !== 'undefined' && FREE_BETA; };
+    var tier = function () { try { return localStorage.getItem('user_tier') || ''; } catch (_) { return ''; } };
+    function isPlus() { return (typeof isOwner === 'function' && isOwner()) || tier() === 'paid' || tier() === 'owner'; }
+    async function token() {
+        if (!nexusSB && typeof _initSupabase === 'function') _initSupabase();
+        if (!nexusSB) return '';
+        var s = await nexusSB.auth.getSession(), ses = s && s.data && s.data.session;
+        return ses && !ses.user.is_anonymous ? ses.access_token : '';
+    }
+    async function call(body) {
+        var t = await token(); if (!t) throw new Error('Sign in with your account first.');
+        var r = await fetch(SUPABASE_URL + '/functions/v1/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(body) });
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok) { var e = new Error(d.error || ('Checkout error (' + r.status + ')')); e.reason = d.reason; throw e; }
+        return d;
+    }
+    async function checkout(plan) {
+        var b = $('nxpl-go'); if (b) { b.disabled = true; b.innerHTML = '<i class="ph ph-spinner ph-spin"></i> Opening secure checkout…'; }
+        try {
+            var d = await call({ plan: plan === 'monthly' ? 'monthly' : 'yearly', successUrl: location.origin + '/?checkout=success', cancelUrl: location.origin + '/?checkout=cancel' });
+            if (d.url) { location.href = d.url; return; }
+            throw new Error('Checkout didn\'t open — try again.');
+        } catch (e) {
+            if (e.reason === 'already_subscribed') return portal();
+            showToast(e.message || String(e), 'error', 5000); render();
+        }
+    }
+    async function portal() {
+        try { var d = await call({ action: 'portal', returnUrl: location.origin + '/' }); if (d.url) location.href = d.url; }
+        catch (e) { showToast(e.message || String(e), 'error', 5000); }
+    }
+    function price(n) { return '$' + n.toFixed(2); }
+    function card(id, title, amount, per, note, best) {
+        return '<label class="nxpl-card' + (S.pick === id ? ' on' : '') + '"><input type="radio" name="nxpl-pick" value="' + id + '" ' + (S.pick === id ? 'checked' : '') + ' onchange="NxPlan.pick(\'' + id + '\')">'
+            + (best ? '<span class="nxpl-best">Best value</span>' : '') + '<b>' + title + '</b><span class="nxpl-amt">' + amount + '<small>' + per + '</small></span><small class="nxpl-note">' + note + '</small></label>';
+    }
+    function body() {
+        var owner = typeof isOwner === 'function' && isOwner(), plus = isPlus(), st = S.status;
+        var line = owner ? 'You\'re the owner — everything is unlocked.'
+            : plus ? 'You have NEXUS Plus' + (st && st.status === 'trialing' ? ' (free trial)' : '') + (st && st.renews ? ' · renews ' + new Date(st.renews).toLocaleDateString() : '') + '.'
+            : beta() ? 'Free beta: everything is unlocked for you right now.'
+            : 'You\'re on the Free plan.';
+        var h = '<div class="nxpl-status"><i class="ph ' + (plus || owner ? 'ph-crown' : 'ph-user-circle') + '"></i> ' + E(line) + '</div>';
+        h += '<div class="nxpl-cards">' + card('monthly', 'Monthly', price(P.monthly), '/month', 'Cancel anytime', false) + card('yearly', 'Yearly', price(P.yearly), '/year', 'Save ' + P.save + '% · ' + price(P.yearly / 12) + '/mo', true) + '</div>';
+        h += '<ul class="nxpl-feats"><li><i class="ph ph-infinity"></i> No daily limit on AI help</li><li><i class="ph ph-eye"></i> No daily limit on Live Vision</li><li><i class="ph ph-robot"></i> AI companion &amp; every shop item</li><li><i class="ph ph-books"></i> Courses from your own notes</li></ul>';
+        var btn;
+        if (plus && !owner) btn = '<button class="nxpl-go" id="nxpl-go" onclick="NxPlan.portal()"><i class="ph ph-gear"></i> Manage billing</button><small class="nxpl-fine">Cancel, switch monthly ↔ yearly, or update your card.</small>';
+        else if (beta() && !owner) btn = '<button class="nxpl-go" disabled><i class="ph ph-hourglass"></i> Coming soon — free for now</button><small class="nxpl-fine">NEXUS is free during the beta. We\'ll email you before paid plans start; you\'re never charged unless you choose a plan.</small>';
+        else btn = '<button class="nxpl-go" id="nxpl-go" onclick="NxPlan.checkout(NxPlan.state.pick)"><i class="ph ph-lock-key"></i> Start your ' + P.trial + '-day free trial</button><small class="nxpl-fine">' + (owner && beta() ? 'Owner test: real Stripe checkout (use test mode keys). ' : '') + 'Free for ' + P.trial + ' days, then ' + (S.pick === 'yearly' ? price(P.yearly) + '/year' : price(P.monthly) + '/month') + '. Cancel anytime before the trial ends and you won\'t be charged. Secure payment by Stripe.</small>';
+        return h + btn;
+    }
+    function render() { var b = $('nxpl-body'); if (b) b.innerHTML = body(); }
+    function open() {
+        var old = $('nxpl-modal'); if (old) old.remove();
+        var m = document.createElement('div'); m.id = 'nxpl-modal'; m.className = 'nxcr-modal';
+        m.innerHTML = '<div class="nxcr-dialog nxpl-dialog" role="dialog" aria-label="NEXUS Plus"><div class="nxcr-dhead"><div><h2><i class="ph ph-crown"></i> NEXUS Plus</h2><p>One plan, everything included. ' + P.trial + '-day free trial.</p></div><button class="nxcr-x" aria-label="Close" onclick="document.getElementById(\'nxpl-modal\').remove()"><i class="ph ph-x"></i></button></div><div id="nxpl-body"></div></div>';
+        m.addEventListener('click', function (e) { if (e.target === m) m.remove(); });
+        document.body.appendChild(m); render();
+        token().then(function (t) { if (t) call({ action: 'status' }).then(function (d) { S.status = d; render(); }).catch(function () {}); });
+    }
+    // ── sign-up step 1: pick a plan (Free / Plus monthly / Plus yearly) ──
+    function chosen() { try { return localStorage.getItem('nx_signup_plan') || 'yearly'; } catch (_) { return 'yearly'; } }
+    function signupRender() {
+        var wrap = $('signup-modules'); if (!wrap) return;
+        var c = chosen(), opt = function (id, title, sub, best) { return '<label class="nxpl-card' + (c === id ? ' on' : '') + '"><input type="radio" name="signup-plan" value="' + id + '" ' + (c === id ? 'checked' : '') + ' onchange="NxPlan.signupPick(\'' + id + '\')">' + (best ? '<span class="nxpl-best">Best value</span>' : '') + '<b>' + title + '</b><small class="nxpl-note">' + sub + '</small></label>'; };
+        wrap.className = 'nxpl-signup';
+        wrap.innerHTML = opt('yearly', 'NEXUS Plus · Yearly — ' + price(P.yearly) + '/yr', P.trial + '-day free trial · save ' + P.save + '%', true) + opt('monthly', 'NEXUS Plus · Monthly — ' + price(P.monthly) + '/mo', P.trial + '-day free trial · cancel anytime', false) + opt('free', 'Free', 'Every study tool with a daily AI limit', false);
+        signupRecount();
+    }
+    function signupPick(id) { try { localStorage.setItem('nx_signup_plan', id); } catch (_) {} signupRender(); }
+    function signupRecount() {
+        var c = chosen(), t = $('signup-plan-total');
+        if (t) t.innerHTML = c === 'free' ? 'Free' : (c === 'yearly' ? price(P.yearly) + '<span style="font-size:0.8rem;color:var(--text-muted);font-weight:500;">/year</span>' : price(P.monthly) + '<span style="font-size:0.8rem;color:var(--text-muted);font-weight:500;">/month</span>') + ' <span style="color:#55efc4;font-size:0.82rem;font-weight:600;">after a ' + P.trial + '-day free trial</span>';
+        var b = $('signup-plan-continue'); if (b) { b.disabled = false; b.style.opacity = '1'; b.style.cursor = 'pointer'; }
+        summary();
+    }
+    function summary() {
+        var c = chosen(), s = $('signup-payment-summary'), l = $('signup-pay-submit-label');
+        if (l) l.textContent = 'Create my free account';
+        if (s) s.textContent = beta() ? ('Free during beta — ' + (c === 'free' ? 'you picked the Free plan.' : 'you picked NEXUS Plus (' + (c === 'yearly' ? price(P.yearly) + '/year' : price(P.monthly) + '/month') + '). Nothing is charged now; we\'ll email you before paid plans start.')) : (c === 'free' ? 'You picked the Free plan.' : 'Next you\'ll start your ' + P.trial + '-day free trial of NEXUS Plus.');
+    }
+    return { open: open, checkout: checkout, portal: portal, isPlus: isPlus, pick: function (id) { S.pick = id; render(); }, signupRender: signupRender, signupPick: signupPick, signupRecount: signupRecount, summary: summary, chosen: chosen, state: S, prices: P };
+})();
+window.NxPlan = NxPlan;
+// ── wire it in (replacing the module plan builder) ──
+window.openPlanBuilder = function () { NxPlan.open(); };
+window.openPaymentModal = function () { NxPlan.open(); };
+window.hasModule = function () { return true; };   // one plan: no per-module locks
+window._gateFeature = function (moduleId) { try { _featModule = moduleId || ''; } catch (_) {} return true; };
+window.hasPaid = function () { if (typeof FREE_BETA !== 'undefined' && FREE_BETA) return true; return !!localStorage.getItem('auth_user'); };   // any account can use the tools; the server enforces the free daily limit
+window.hasPro = function () { if (typeof FREE_BETA !== 'undefined' && FREE_BETA) return true; return NxPlan.isPlus(); };
+window.isProUser = window.hasPro;
+window._signupRenderModules = NxPlan.signupRender;
+window._signupPlanRecount = NxPlan.signupRecount;
+window._updateSignupPaymentSummary = NxPlan.summary;
+window._signupSelectedModules = function () { return NEXUS_MODULES.filter(function (m) { return !m.soon; }).map(function (m) { return m.id; }); };
+(function () {   // after sign-up at paid launch, offer the trial they picked
+    var orig = window.completeSignUpFlow;
+    if (typeof orig === 'function') window.completeSignUpFlow = async function () {
+        var r = await orig.apply(this, arguments);
+        try { if (!(typeof FREE_BETA !== 'undefined' && FREE_BETA) && NxPlan.chosen() !== 'free' && localStorage.getItem('auth_user')) setTimeout(function () { NxPlan.state.pick = NxPlan.chosen(); NxPlan.open(); }, 2500); } catch (_) {}
+        return r;
+    };
 })();

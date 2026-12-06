@@ -89,6 +89,8 @@ Deno.serve(async (req) => {
         }
         break;
       }
+      // v24.70 — created arrives right after checkout (status "trialing" during the 7-day trial)
+      case "customer.subscription.created":
       case "customer.subscription.updated": {
         const sub = event.data.object as Stripe.Subscription;
         const uid = sub.metadata?.user_id as string;
