@@ -546,7 +546,7 @@ window._nexusCareModal = _nexusCareModal;
 // flashcards, notes, practice results, settings) — never these. They are skipped on upload, skipped on
 // download, and stripped from the cloud copy on every sync (removes what older versions uploaded).
 // Keep this list in sync with supabase/migrations/0012_strip_personal_sync.sql and privacy.html.
-const _NX_PRIVATE_KEYS = ['nexus_device_session_id', 'nx_model_override', 'nx_reasoning_effort', 'nxlab_', 'nxflab_', 'user_dob_', 'auth_email', 'parental_consent_', 'pending_receipt_email', 'emailjs_', 'openai_api_key',
+const _NX_PRIVATE_KEYS = ['nexus_device_session_id', 'nx_course_sync', 'nx_sent_batches', 'nx_model_override', 'nx_reasoning_effort', 'nxlab_', 'nxflab_', 'user_dob_', 'auth_email', 'parental_consent_', 'pending_receipt_email', 'emailjs_', 'openai_api_key',
     'user_history', 'recent_activities', 'tutor_session', 'teaching_board_session', 'teaching_board_archive',
     'companion_memory', 'companion_chat', 'nexus_mem_turns', 'nexus_profile_mem', 'companion_linked_session',
     'user_profile_pic', 'profile_bio', 'nexus_error_log', 'lib_shelf', 'nexus_classes', 'nexus_active_class', 'quick_note_draft', 'scan_',
@@ -10995,7 +10995,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.71';
+const NEXUS_CURRENT_VERSION = 'v24.72';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -26591,6 +26591,19 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // ============================================
 const UPDATE_LOG = [
     {
+        version: 'v24.72',
+        date: 'December 6, 2026',
+        tag: 'YOUR STUFF ON EVERY DEVICE',
+        tagColor: '#00CEC9',
+        changes: [
+            'SHARE TO NEXUS — On Android, install NEXUS (Home → Install NEXUS), then share photos, PDFs or files straight from your gallery or Files app: tap Share → NEXUS. They open in Snap, ready to solve, scan or turn into a course. Shared text opens in English Aid.',
+            'SEND TO MY OTHER DEVICE — Snap a photo on your phone, tap "Send to my other device", and it pops up on your laptop (same account). Photos are deleted from our server the moment you open them, and never kept more than 24 hours. Snap also has a "Get photos from my phone" button.',
+            'COURSES ON EVERY DEVICE — Turn on "Sync my courses" in Your courses, and courses you make on your phone show up on your laptop (and the other way round), with your progress. It\'s off until you turn it on; only you can see your synced courses, and turning it off removes them from our server (they stay on your devices).',
+            'EASIER TO FIND — "Make your own course" is now on Home, and Teaching Board (where your courses live) moved up the menu as "Courses & Teaching Board".',
+            'Privacy Policy updated to explain course sync and sending photos between devices.',
+        ]
+    },
+    {
         version: 'v24.71',
         date: 'December 6, 2026',
         tag: 'SNAP A PHOTO + PHONE REVAMP',
@@ -39703,8 +39716,11 @@ var NxCourse = (function () {
             tx.onerror = function () { res([]); };
         });
     }
-    async function put(c) { c.updated = Date.now(); var d = await db(); return new Promise(function (res, rej) { var tx = d.transaction('courses', 'readwrite'); tx.objectStore('courses').put(c); tx.oncomplete = function () { res(); }; tx.onerror = function () { rej(tx.error); }; }); }
-    async function del(id) { var d = await db(); return new Promise(function (res) { var tx = d.transaction('courses', 'readwrite'); tx.objectStore('courses').delete(id); tx.oncomplete = function () { res(); }; tx.onerror = function () { res(); }; }); }
+    async function putRaw(c) { var d = await db(); return new Promise(function (res, rej) { var tx = d.transaction('courses', 'readwrite'); tx.objectStore('courses').put(c); tx.oncomplete = function () { res(); }; tx.onerror = function () { rej(tx.error); }; }); }
+    async function delRaw(id) { var d = await db(); return new Promise(function (res) { var tx = d.transaction('courses', 'readwrite'); tx.objectStore('courses').delete(id); tx.oncomplete = function () { res(); }; tx.onerror = function () { res(); }; }); }
+    // v24.72 — every save/delete also goes to the student's other devices when "Sync my courses" is on
+    async function put(c) { c.updated = Date.now(); await putRaw(c); if (window.NxSync) NxSync.pushCourse(c); }
+    async function del(id) { await delRaw(id); if (window.NxSync) NxSync.deleteCourse(id); }
 
     // ─────────── reading files (all on the device) ───────────
     function loadScript(src, globalName) {
@@ -40011,7 +40027,7 @@ var NxCourse = (function () {
     }
 
     // ─────────── rendering ───────────
-    async function refresh() { try { S.list = await all(); } catch (_) { S.list = []; } if (S.open) { var f = S.list.filter(function (c) { return c.id === S.open.id; })[0]; S.open = f || null; } }
+    async function refresh(force) { try { if (window.NxSync) await NxSync.pullCourses(store, force); } catch (_) {} try { S.list = await all(); } catch (_) { S.list = []; } if (S.open) { var f = S.list.filter(function (c) { return c.id === S.open.id; })[0]; S.open = f || null; } }
     function pctDone(c) { var d = c.lessons.filter(function (l) { return l.done; }).length; return Math.round(100 * d / Math.max(1, c.lessons.length)); }
     function render() {
         var root = $('nxcr-root'); if (!root) return;
@@ -40022,8 +40038,8 @@ var NxCourse = (function () {
         root.innerHTML = shelf();
     }
     function shelf() {
-        if (!S.list.length) return '<div class="nxcr-hero"><div><h3><i class="ph ph-books"></i> Turn your notes into a course</h3><p>Import notes, slides, PDFs, photos or an old test — NEXUS builds lessons, notes, flashcards and quizzes from exactly that material.</p></div><button class="nxcr-run" onclick="NxCourse.openImport()"><i class="ph ph-upload-simple"></i> Import</button></div>';
-        return '<div class="nxcr-shelf"><div class="nxcr-shelf-head"><h3><i class="ph ph-books"></i> Your courses</h3><button class="nxcr-run sm" onclick="NxCourse.openImport()"><i class="ph ph-plus"></i> Import</button></div><div class="nxcr-cards">'
+        if (!S.list.length) return '<div class="nxcr-hero"><div><h3><i class="ph ph-books"></i> Turn your notes into a course</h3><p>Import notes, slides, PDFs, photos or an old test — NEXUS builds lessons, notes, flashcards and quizzes from exactly that material.</p>' + (window.NxSync ? '<p class="nxcr-synchint">Made a course on another device? ' + NxSync.toggleHTML() + '</p>' : '') + '</div><button class="nxcr-run" onclick="NxCourse.openImport()"><i class="ph ph-upload-simple"></i> Import</button></div>';
+        return '<div class="nxcr-shelf"><div class="nxcr-shelf-head"><h3><i class="ph ph-books"></i> Your courses</h3>' + (window.NxSync ? NxSync.toggleHTML() : '') + '<button class="nxcr-run sm" onclick="NxCourse.openImport()"><i class="ph ph-plus"></i> Import</button></div><div class="nxcr-cards">'
             + S.list.map(function (c) { var p = pctDone(c); return '<button class="nxcr-ccard" onclick="NxCourse.open(\'' + c.id + '\')"><small>' + E(c.subject) + ' · ' + c.lessons.length + ' lessons</small><b>' + E(c.title) + '</b><span class="nxcr-bar"><i style="width:' + p + '%"></i></span><small>' + p + '% done</small></button>'; }).join('')
             + '</div></div>';
     }
@@ -40083,8 +40099,10 @@ var NxCourse = (function () {
     }
 
     // ─────────── public ───────────
-    async function mount() { await refresh(); render(); }
+    async function mount(force) { await refresh(force); render(); }
+    var store = { all: all, putRaw: putRaw, delRaw: delRaw, me: me };
     var api = {
+        _store: store,
         mount: mount, openImport: openImport, closeImport: closeImport, addFiles: addFiles, removeItem: removeItem, build: build,
         make: make, redo: redo, answer: answer, retake: retake, teach: teach, toCards: toCards,
         open: async function (id) { await refresh(); S.open = S.list.filter(function (c) { return c.id === id; })[0] || null; if (S.open) { S.lesson = S.open.lessons[0].id; S.tab = 'notes'; } S.teaching = null; render(); },
@@ -40261,7 +40279,8 @@ var NxSnap = (function () {
         scan: { icon: 'ph-footprints', title: 'Walk me through every problem', sub: 'Finds each question on the page and guides you through them one by one.', go: 'Find the problems' },
         course: { icon: 'ph-books', title: 'Make notes & a course', sub: 'Turns photos of notes, slides or a study guide into lessons, flashcards and quizzes.', go: 'Build a course' },
         writing: { icon: 'ph-pen-nib', title: 'Help with writing or reading', sub: 'Essay feedback, a writing prompt or a reading passage, in English Aid.', go: 'Open in English Aid', one: true, note: true },
-        notebook: { icon: 'ph-notebook', title: 'Save to my Notebook', sub: 'Keep the photo in your notes on this device.', go: 'Save to Notebook' }
+        notebook: { icon: 'ph-notebook', title: 'Save to my Notebook', sub: 'Keep the photo in your notes on this device.', go: 'Save to Notebook' },
+        device: { icon: 'ph-devices', title: 'Send to my other device', sub: 'Opens on your laptop or phone (same account). Deleted from our server once opened, or after 24 hours.', go: 'Send to my other device' }
     };
     var TIPS = [
         ['ph-sun', 'Bright, even light', 'Near a window or a lamp. Don\'t let your phone or hand cast a shadow.'],
@@ -40454,6 +40473,7 @@ var NxSnap = (function () {
             + '<div class="nxsnap-bigs"><button class="nxsnap-big primary" onclick="NxSnap.pick(true)"><i class="ph ph-camera"></i><b>Take a photo</b><small>' + (phone ? 'Opens your camera' : 'Uses your webcam or phone camera') + '</small></button>'
             + '<button class="nxsnap-big" onclick="NxSnap.pick(false)"><i class="ph ph-images"></i><b>Choose from your photos</b><small>Pick one or several (up to ' + MAX_PAGES + ')</small></button></div>'
             + '<button class="nxsnap-file" onclick="NxSnap.pickAny()"><i class="ph ph-paperclip"></i><span><b>Upload a file</b><small>PDF, slides, Word, spreadsheets — any file</small></span></button>'
+            + '<button class="nxsnap-file" onclick="NxSync.openInbox()"><i class="ph ph-devices"></i><span><b>Get photos from my ' + (phone ? 'computer' : 'phone') + '</b><small>Sent with "Send to my other device" on the same account</small></span></button>'
             + (phone ? '' : '<p class="nxsnap-drop"><i class="ph ph-upload-simple"></i> Or drag a photo or file here, or paste with Ctrl+V.</p>')
             + '<section class="nxsnap-tips" aria-labelledby="nxsnap-tips-h"><h3 id="nxsnap-tips-h"><i class="ph ph-lightbulb"></i> Get a photo NEXUS can read</h3><ul>'
             + TIPS.map(function (t) { return '<li><i class="ph ' + t[0] + '" aria-hidden="true"></i><div><b>' + E(t[1]) + '</b><small>' + E(t[2]) + '</small></div></li>'; }).join('')
@@ -40563,6 +40583,12 @@ var NxSnap = (function () {
         try { imgs = intent === 'notebook' ? S.pages.map(function (p) { return output(p, 1100, 0.78); }) : S.pages.map(function (p) { return output(p); }); }
         catch (e) { toast('Couldn\'t prepare the photo — try again.', 'error'); if (go) go.disabled = false; return; }
         if (typeof trackFeature === 'function') trackFeature('snap_' + intent);
+        if (intent === 'device') {   // v24.72 — phone → laptop
+            if (go) go.innerHTML = '<i class="ph ph-spinner ph-spin"></i> Sending…';
+            var sent = window.NxSync ? await NxSync.sendPhotos(imgs) : false;
+            if (!sent) { if (go) { go.disabled = false; go.innerHTML = '<i class="ph ph-devices"></i> Try again'; } return; }
+            close('nav'); return;
+        }
         close('nav');
         var pickOne = imgs[cur] || imgs[0];
         setTimeout(function () {
@@ -40696,3 +40722,196 @@ window.nxAutofix = {
 };
 document.addEventListener('change', function (e) { if (e.target && e.target.id === 'typing-assist-toggle') nxAutofix.set(e.target.checked); });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { nxAutofix.sync(); }); else nxAutofix.sync();
+
+// ════════════════════════════════════════════════════════════════════════
+// v24.72 — NxSync: your stuff on every device (same account). OPT-IN.
+//   • Courses: "Sync my courses" switch. On → courses are saved to the student's
+//     account (table user_courses, owner-only RLS) and show up on every device they
+//     sign in to, progress included. Off → removed from the server (they stay on
+//     each device). A '__off' marker row tells the other devices to stop too.
+//   • Photos: "Send to my other device" in Snap → table device_inbox (owner-only).
+//     The other device shows "3 photos from your phone — Open"; opening them
+//     deletes them from the server; the server also drops anything over 24 hours.
+//   • Share to NEXUS (Android, installed app): sw.js catches the share, stashes the
+//     files in a cache, and this opens them in Snap.
+// Needs migration 0013. Without it, every call fails quietly (nothing breaks).
+// ════════════════════════════════════════════════════════════════════════
+var NxSync = (function () {
+    var KEY = 'nx_course_sync', $ = function (id) { return document.getElementById(id); };
+    var toast = function (m, t, ms) { if (typeof showToast === 'function') showToast(m, t || 'info', ms || 3500); };
+    var ls = { get: function (k) { try { return localStorage.getItem(k); } catch (_) { return null; } }, set: function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) {} } };
+    var S = { lastPull: 0, pulling: null, inbox: [], dismissed: {}, missingTable: {} };
+    function client() { try { if (!nexusSB && typeof _initSupabase === 'function') _initSupabase(); return nexusSB || null; } catch (_) { return null; } }
+    async function user() { var c = client(); if (!c) return null; try { var s = await c.auth.getSession(), u = s && s.data && s.data.session && s.data.session.user; return u && !u.is_anonymous ? u : null; } catch (_) { return null; } }
+    function on() { return ls.get(KEY) === '1'; }
+    function syncedKey(u) { return 'nx_course_synced_' + u.id; }
+    function synced(u) { try { return JSON.parse(ls.get(syncedKey(u)) || '[]'); } catch (_) { return []; } }
+    function setSynced(u, ids) { ls.set(syncedKey(u), JSON.stringify(ids.slice(0, 200))); }
+    function noTable(err, t) { if (err && /relation|does not exist|schema cache|42P01|PGRST205/i.test((err.message || '') + ' ' + (err.code || ''))) { S.missingTable[t] = true; return true; } return false; }
+    function report(where, err) { try { if (window._logNexusError) window._logNexusError('sync-' + where, (err && (err.message || err.code)) || String(err)); } catch (_) {} }
+    function clean(c) { var o = JSON.parse(JSON.stringify(c)); delete o.owner; return o; }
+
+    // ───────────── courses ─────────────
+    async function pushCourse(c) {
+        if (!on() || !c || !c.id) return;
+        var u = await user(); if (!u) return;
+        var r = await client().from('user_courses').upsert({ user_id: u.id, id: c.id, data: clean(c), updated_at: new Date(c.updated || Date.now()).toISOString() });
+        if (r.error) { if (!noTable(r.error, 'courses')) report('push', r.error); return; }
+        var ids = synced(u); if (ids.indexOf(c.id) < 0) { ids.push(c.id); setSynced(u, ids); }
+    }
+    async function deleteCourse(id) {
+        var u = await user(); if (!u) return;
+        var r = await client().from('user_courses').delete().eq('user_id', u.id).eq('id', id);
+        if (r.error && !noTable(r.error, 'courses')) report('delete', r.error);
+        setSynced(u, synced(u).filter(function (x) { return x !== id; }));
+    }
+    async function pullCourses(store, force) {
+        if (S.missingTable.courses) return 0;
+        if (!force && Date.now() - S.lastPull < 30000) return 0;
+        if (S.pulling) return S.pulling;
+        S.pulling = (async function () {
+            var u = await user(); if (!u) return 0;
+            S.lastPull = Date.now();
+            var r = await client().from('user_courses').select('id,updated_at,data').eq('user_id', u.id);
+            if (r.error) { if (!noTable(r.error, 'courses')) report('pull', r.error); return 0; }
+            var rows = r.data || [], off = rows.filter(function (x) { return x.id === '__off'; })[0];
+            rows = rows.filter(function (x) { return x.id !== '__off' && x.data && x.data.id; });
+            if (off) { if (on()) { ls.set(KEY, null); setSynced(u, []); } return 0; }   // turned off on another device
+            if (rows.length && !on()) ls.set(KEY, '1');   // this account opted in on another device
+            if (!on()) return 0;
+            var local = await store.all(), byId = {}, remoteIds = rows.map(function (x) { return x.id; }), known = synced(u), changed = 0;
+            local.forEach(function (c) { byId[c.id] = c; });
+            for (var i = 0; i < rows.length; i++) {
+                var c = rows[i].data, L = byId[c.id];
+                if (!L || (c.updated || 0) > (L.updated || 0)) { c.owner = store.me(); await store.putRaw(c); changed++; }
+                else if ((L.updated || 0) > (c.updated || 0)) pushCourse(L);
+            }
+            for (var j = 0; j < local.length; j++) {
+                var lc = local[j]; if (remoteIds.indexOf(lc.id) >= 0) continue;
+                if (known.indexOf(lc.id) >= 0) { await store.delRaw(lc.id); changed++; }   // deleted on another device
+                else pushCourse(lc);   // made here, not uploaded yet
+            }
+            setSynced(u, remoteIds.concat(local.filter(function (c) { return remoteIds.indexOf(c.id) < 0 && known.indexOf(c.id) < 0; }).map(function (c) { return c.id; })));
+            return changed;
+        })();
+        try { return await S.pulling; } catch (e) { report('pull', e); return 0; } finally { S.pulling = null; }
+    }
+    function toggleHTML() {
+        return '<button type="button" class="nxsy-toggle' + (on() ? ' on' : '') + '" aria-pressed="' + (on() ? 'true' : 'false') + '" onclick="NxSync.toggle()" title="Show your courses on every device you sign in to">'
+            + '<i class="ph ' + (on() ? 'ph-cloud-check' : 'ph-cloud-arrow-up') + '"></i> ' + (on() ? 'Synced to your devices' : 'Sync my courses') + '</button>';
+    }
+    async function toggle() {
+        var u = await user();
+        if (!u) { toast('Sign in with your account (email or Google) to sync courses between devices.', 'warning', 5000); return; }
+        if (!on()) {
+            ls.set(KEY, '1');
+            var d = await client().from('user_courses').delete().eq('user_id', u.id).eq('id', '__off');
+            if (d.error && noTable(d.error, 'courses')) { ls.set(KEY, null); toast('Course sync isn\'t switched on for NEXUS yet — check back soon.', 'warning', 5000); return; }
+            S.lastPull = 0; if (window.NxCourse) await NxCourse.mount(true);
+            var list = window.NxCourse ? await NxCourse._store.all() : []; for (var i = 0; i < list.length; i++) await pushCourse(list[i]);
+            toast('Sync is on — your courses will show up on any device where you sign in to this account.', 'success', 5000);
+            if (window.NxCourse) NxCourse.mount();
+            return;
+        }
+        var go = async function () {
+            ls.set(KEY, null);
+            var r = await client().from('user_courses').delete().eq('user_id', u.id);
+            if (r.error && !noTable(r.error, 'courses')) { report('off', r.error); toast('Couldn\'t remove the synced copies — try again.', 'error'); ls.set(KEY, '1'); return; }
+            await client().from('user_courses').upsert({ user_id: u.id, id: '__off', data: { off: true }, updated_at: new Date().toISOString() });
+            setSynced(u, []);
+            toast('Sync is off. Your courses were removed from our server — they\'re still on your devices.', 'info', 5000);
+            if (window.NxCourse) NxCourse.mount();
+        };
+        if (typeof showConfirm === 'function') showConfirm('Turn off course sync?', 'Your courses will be removed from our server and stop syncing. They stay on each device that already has them.', go); else go();
+    }
+
+    // ───────────── photos: send to my other device ─────────────
+    function deviceName() { return /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '') ? 'phone' : 'computer'; }
+    function sentBatches() { try { return JSON.parse(ls.get('nx_sent_batches') || '[]'); } catch (_) { return []; } }
+    async function sendPhotos(imgs) {
+        var u = await user();
+        if (!u) { toast('Sign in with your account (email or Google) on both devices to send photos between them.', 'warning', 5500); return false; }
+        var batch = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), from = deviceName();
+        var rows = imgs.map(function (d, i) { return { user_id: u.id, batch: batch, name: 'Photo ' + (i + 1), from_device: from, data: d }; });
+        var sb = sentBatches(); sb.unshift(batch); ls.set('nx_sent_batches', JSON.stringify(sb.slice(0, 30)));
+        for (var i = 0; i < rows.length; i++) {
+            var r = await client().from('device_inbox').insert(rows[i]);
+            if (r.error) {
+                if (noTable(r.error, 'inbox')) toast('Sending between devices isn\'t switched on for NEXUS yet — check back soon.', 'warning', 5000);
+                else toast(/inbox full/i.test(r.error.message || '') ? 'You already have 12 photos waiting — open them on your other device first.' : 'Couldn\'t send — check your connection and try again.', 'error', 5000);
+                report('send', r.error); return false;
+            }
+        }
+        toast('Sent! Open NEXUS on your ' + (from === 'phone' ? 'laptop' : 'phone') + ' (same account) — ' + (imgs.length === 1 ? 'it' : 'they') + '\'ll pop up there. Deleted once opened, or after 24 hours.', 'success', 7000);
+        if (typeof trackFeature === 'function') trackFeature('snap_send_device');
+        return true;
+    }
+    async function checkInbox(show) {
+        if (S.missingTable.inbox) return [];
+        var u = await user(); if (!u) return [];
+        var since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+        var r = await client().from('device_inbox').select('id,batch,name,from_device,created_at').eq('user_id', u.id).gt('created_at', since).order('created_at', { ascending: true }).limit(12);
+        if (r.error) { if (!noTable(r.error, 'inbox')) report('inbox', r.error); return []; }
+        var mine = sentBatches();
+        S.inbox = (r.data || []).filter(function (x) { return mine.indexOf(x.batch) < 0; });
+        var fresh = S.inbox.filter(function (x) { return !S.dismissed[x.id]; });
+        if (show !== false && fresh.length) banner(fresh); else if (!fresh.length) { var b = $('nxsy-banner'); if (b) b.remove(); }
+        return S.inbox;
+    }
+    function banner(items) {
+        var b = $('nxsy-banner'); if (!b) { b = document.createElement('div'); b.id = 'nxsy-banner'; b.className = 'nxsy-banner'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+        var from = items[0].from_device === 'phone' ? 'your phone' : 'your computer';
+        b.innerHTML = '<i class="ph ph-images"></i><div><b>' + items.length + ' photo' + (items.length === 1 ? '' : 's') + ' from ' + from + '</b><small>Sent to this account</small></div>'
+            + '<button class="nxsy-open" onclick="NxSync.openInbox()">Open</button><button class="nxsy-later" aria-label="Later" onclick="NxSync.later()"><i class="ph ph-x"></i></button>';
+    }
+    function later() { S.inbox.forEach(function (x) { S.dismissed[x.id] = 1; }); var b = $('nxsy-banner'); if (b) b.remove(); }
+    async function openInbox() {
+        var b = $('nxsy-banner'); if (b) b.remove();
+        var u = await user(); if (!u) { toast('Sign in with your account to get photos from your other device.', 'warning', 5000); return; }
+        await checkInbox(false);
+        if (!S.inbox.length) { toast('Nothing waiting. On your phone: Snap → take a photo → "Send to my other device".', 'info', 6000); return; }
+        var ids = S.inbox.map(function (x) { return x.id; });
+        var r = await client().from('device_inbox').select('id,name,data').in('id', ids);
+        if (r.error || !r.data) { toast('Couldn\'t download the photos — try again.', 'error'); report('fetch', r.error); return; }
+        var files = [];
+        for (var i = 0; i < r.data.length; i++) { try { var bl = await (await fetch(r.data[i].data)).blob(); files.push(new File([bl], (r.data[i].name || 'Photo') + '.jpg', { type: bl.type || 'image/jpeg' })); } catch (_) {} }
+        await client().from('device_inbox').delete().eq('user_id', u.id).in('id', ids);   // opened → gone from the server
+        S.inbox = [];
+        if (!files.length) return;
+        if (!$('nxsnap')) NxSnap.open();
+        await NxSnap.addFiles(files);
+        toast('Got ' + files.length + ' photo' + (files.length === 1 ? '' : 's') + ' — removed from the server.', 'success', 3000);
+    }
+    // check now and then while NEXUS is open and visible
+    function loop() {
+        var tick = function () { if (document.visibilityState === 'visible' && !S.missingTable.inbox) checkInbox().catch(function () {}); };
+        setTimeout(tick, 6000); setInterval(tick, 30000);
+        document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(tick, 800); });
+    }
+
+    // ───────────── Share to NEXUS (Android share sheet → sw.js → here) ─────────────
+    async function takeShare() {
+        if (!/[?&]share-target=1/.test(location.search)) return;
+        try { history.replaceState(null, '', location.pathname + location.hash); } catch (_) {}
+        if (!window.caches) return;
+        var c = await caches.open('nexus-share'), metaRes = await c.match('/__share/meta'); if (!metaRes) return;
+        var meta = await metaRes.json(), files = [];
+        for (var i = 0; i < (meta.files || []).length; i++) { var f = meta.files[i], res = await c.match(f.key); if (res) { var bl = await res.blob(); files.push(new File([bl], f.name || ('Shared ' + (i + 1)), { type: f.type || bl.type || '' })); } }
+        var keys = await c.keys(); for (var k = 0; k < keys.length; k++) await c.delete(keys[k]);
+        var text = String(meta.text || '').trim();
+        // wait until the app is showing (the student may need to sign in first)
+        var ready = function () { var a = $('auth-overlay'), l = $('nexus-loading-screen'); return (!a || getComputedStyle(a).display === 'none') && (!l || getComputedStyle(l).display === 'none'); };
+        var waited = 0; while (!ready() && waited < 600000) { await new Promise(function (r) { setTimeout(r, 700); }); waited += 700; }
+        if (typeof trackFeature === 'function') trackFeature('share_target');
+        if (files.length) { NxSnap.open(); await NxSnap.addFiles(files); if (text) toast('Shared text: ' + text.slice(0, 80), 'info', 4000); return; }
+        if (text) {
+            if (typeof switchTab === 'function') switchTab('english');
+            setTimeout(function () { var ta = $('english-input'); if (ta) { ta.value = text; ta.focus(); } toast('Shared text is in English Aid — pick a tool (Summarize, Analyze, Improve…).', 'success', 5000); }, 300);
+        }
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { loop(); takeShare().catch(function (e) { report('share', e); }); });
+    else { loop(); takeShare().catch(function (e) { report('share', e); }); }
+    return { on: on, pushCourse: pushCourse, deleteCourse: deleteCourse, pullCourses: pullCourses, toggleHTML: toggleHTML, toggle: toggle, sendPhotos: sendPhotos, checkInbox: checkInbox, openInbox: openInbox, later: later, state: S };
+})();
+window.NxSync = NxSync;

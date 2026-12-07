@@ -7,7 +7,10 @@
   "background_color": "#0B0E1A",
   "theme_color": "#6C5CE7",
   "orientation": "any",
-  "categories": ["education", "productivity"],
+  "categories": [
+    "education",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' rx='32' fill='%230B0E1A'/><circle cx='96' cy='96' r='48' fill='none' stroke='%236C5CE7' stroke-width='6'/><circle cx='96' cy='96' r='30' fill='none' stroke='%2300CEC9' stroke-width='4'/><circle cx='96' cy='96' r='10' fill='%2300CEC9'/><line x1='96' y1='48' x2='96' y2='30' stroke='%236C5CE7' stroke-width='4' stroke-linecap='round'/><line x1='96' y1='144' x2='96' y2='162' stroke='%236C5CE7' stroke-width='4' stroke-linecap='round'/><line x1='48' y1='96' x2='30' y2='96' stroke='%236C5CE7' stroke-width='4' stroke-linecap='round'/><line x1='144' y1='96' x2='162' y2='96' stroke='%236C5CE7' stroke-width='4' stroke-linecap='round'/></svg>",
@@ -24,5 +27,37 @@
   ],
   "screenshots": [],
   "related_applications": [],
-  "prefer_related_applications": false
+  "prefer_related_applications": false,
+  "id": "./",
+  "scope": "./",
+  "share_target": {
+    "action": "./share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "image/*",
+            "application/pdf",
+            "text/*",
+            "application/*",
+            ".pdf",
+            ".docx",
+            ".pptx",
+            ".xlsx",
+            ".txt",
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".heic"
+          ]
+        }
+      ]
+    }
+  }
 }

@@ -5055,3 +5055,19 @@ mark.nxe-fix { background: rgba(0,206,201,0.22); color: #fff; border-radius: 3px
 .nxsnap-file small { display: block; font-size: 0.76rem; color: #9aa0b8; }
 .nxe-ghost.on { border-color: rgba(0,206,201,0.6) !important; color: #bff3f0 !important; background: rgba(0,206,201,0.12) !important; }
 .nxsnap-body > * { flex-shrink: 0; }
+
+/* v24.72 — course sync switch + "photos from your phone" banner */
+.nxsy-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(162,155,254,0.35); background: rgba(108,92,231,0.1); color: #d9d6ff; font-size: 0.8rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.nxsy-toggle.on { border-color: rgba(0,206,201,0.55); background: rgba(0,206,201,0.12); color: #bff3f0; }
+.nxsy-toggle i { font-size: 1rem; }
+.nxsy-toggle:focus-visible { outline: 3px solid #00CEC9; outline-offset: 2px; }
+.nxcr-shelf-head { flex-wrap: wrap; gap: 8px; }
+.nxcr-synchint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px !important; font-size: 0.85rem; }
+.nxsy-banner { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 9600; display: flex; align-items: center; gap: 12px; width: min(440px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 12px 12px 16px; border-radius: 16px; background: #14162b; border: 1px solid rgba(0,206,201,0.45); box-shadow: 0 14px 40px rgba(0,0,0,0.55); color: #e6e9f5; }
+.nxsy-banner > i { font-size: 1.6rem; color: #00CEC9; flex-shrink: 0; }
+.nxsy-banner > div { flex: 1; min-width: 0; }
+.nxsy-banner b { display: block; color: #fff; font-size: 0.92rem; }
+.nxsy-banner small { display: block; color: #9aa0b8; font-size: 0.76rem; }
+.nxsy-open { min-height: 42px; padding: 0 16px; border: none; border-radius: 12px; background: linear-gradient(135deg, #6C5CE7, #00a8a3); color: #fff; font-weight: 800; cursor: pointer; }
+.nxsy-later { width: 40px; height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: transparent; color: #9aa0b8; cursor: pointer; }
+@media (max-width: 768px) { .nxsy-banner { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); } body.nxsnap-open .nxsy-banner { display: none; } }

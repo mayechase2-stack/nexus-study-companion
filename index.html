@@ -37,7 +37,7 @@
     <meta name="apple-mobile-web-app-title" content="NEXUS">
     <link rel="manifest" href="manifest.json">
     <title>NEXUS &mdash; AI Tutor &amp; Study Companion (Grade 9 through College)</title>
-    <link rel="stylesheet" href="style.css?v=20261206v355">
+    <link rel="stylesheet" href="style.css?v=20261206v356">
     <!-- v17.0 — accessibility pass: keyboard focus rings + reduced-motion support -->
     <style>
         :focus-visible { outline: 2px solid var(--accent, #00CEC9) !important; outline-offset: 2px; border-radius: 4px; }
@@ -986,6 +986,10 @@
                     <i class="ph ph-notebook"></i>
                     <span>Notebook</span>
                 </li>
+                <li onclick="switchTab('teach')">
+                    <i class="ph ph-graduation-cap"></i>
+                    <span>Courses &amp; Teaching Board</span>
+                </li>
                 <li onclick="switchTab('history')">
                     <i class="ph ph-clock-counter-clockwise"></i>
                     <span>History</span>
@@ -1038,10 +1042,6 @@
                 </li>
                 <!-- v16.5 — Homework feature removed -->
                 <!-- v239 — Grade Calculator removed, replaced by the Teaching Board -->
-                <li onclick="switchTab('teach')">
-                    <i class="ph ph-graduation-cap"></i>
-                    <span>Teaching Board</span>
-                </li>
                 <!-- v16.0 — Study Tools nav removed: Quiz Gen + Flashcards are in Notebook, Study History on Command Center -->
                 <!-- v15.0 — Practice Test -->
                 <li onclick="switchTab('practice-test')" title="Practice Test">
@@ -1240,6 +1240,16 @@
                         <div style="flex:1;min-width:0;">
                             <div style="color:#fff;font-weight:700;font-size:0.98rem;">Scan &amp; Guide <span style="font-size:0.62rem;font-weight:700;color:#2ed3cd;background:rgba(46,211,205,0.16);border-radius:20px;padding:1px 7px;vertical-align:middle;">NEW</span></div>
                             <div style="color:var(--text-muted);font-size:0.82rem;">Snap a whole worksheet — NEXUS reads every problem and walks you through each one.</div>
+                        </div>
+                        <i class="ph ph-arrow-right" style="color:#00cec9;font-size:1.2rem;flex-shrink:0;"></i>
+                    </button>
+
+                    <!-- v24.72 — Make your own course (was only inside Teaching Board) -->
+                    <button onclick="switchTab('teach');setTimeout(function(){if(window.NxCourse)NxCourse.openImport();},350)" style="width:100%;display:flex;align-items:center;gap:14px;text-align:left;background:linear-gradient(135deg,rgba(0,206,201,0.13),rgba(108,92,231,0.12));border:1px solid rgba(0,206,201,0.38);border-radius:14px;padding:14px 18px;margin-bottom:22px;cursor:pointer;">
+                        <div style="width:44px;height:44px;background:linear-gradient(135deg,#00CEC9,#6C5CE7);border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:1.4rem;color:#fff;"><i class="ph ph-books"></i></div>
+                        <div style="flex:1;min-width:0;">
+                            <div style="color:#fff;font-weight:700;font-size:0.98rem;">Make your own course</div>
+                            <div style="color:var(--text-muted);font-size:0.82rem;">Import notes, slides, PDFs or photos — get lessons, flashcards and quizzes from your own class material.</div>
                         </div>
                         <i class="ph ph-arrow-right" style="color:#00cec9;font-size:1.2rem;flex-shrink:0;"></i>
                     </button>
@@ -5248,7 +5258,7 @@ if __name__ == '__main__':
         </div>
     </div>
 
-    <script src="script.js?v=20261206v355"></script>
+    <script src="script.js?v=20261206v356"></script>
     <!-- v16.5 — register the PWA service worker (installable + offline) -->
     <script>
         if ('serviceWorker' in navigator) {
