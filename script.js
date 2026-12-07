@@ -10995,7 +10995,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.70';
+const NEXUS_CURRENT_VERSION = 'v24.71';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -17362,9 +17362,11 @@ function applyInstantCorrections(e) {
     text = text.replace(/(^\w|[.!?]\s+\w)/g, match => match.toUpperCase());
 
     // Fix common punctuation issues
-    text = text.replace(/\s+([,.!?;:])/g, '$1'); // Remove space before punctuation
-    text = text.replace(/([,.!?;:])\s*([A-Za-z])/g, '$1 $2'); // Add space after punctuation
-    text = text.replace(/\s{2,}/g, ' '); // Remove multiple spaces
+    // v24.71 — never touch line breaks (it used to merge paragraphs), web addresses, "e.g." or decimals
+    text = text.replace(/[ \t]+([,.!?;:])(?=\s|$)/g, '$1'); // Remove space before punctuation
+    text = text.replace(/([,;!?])(?=[A-Za-z])/g, '$1 '); // Add space after , ; ! ?
+    text = text.replace(/([a-z]{3,})\.(?=[A-Z][a-z])/g, '$1. '); // "end.Next" → "end. Next"
+    text = text.replace(/([^\s]) {2,}/g, '$1 '); // Remove doubled spaces (not newlines)
 
     // Capitalize 'i' to 'I' when followed by space or punctuation
     text = text.replace(/\bi\s/gi, 'I '); // Standalone 'i'
@@ -17403,10 +17405,11 @@ async function typingAssistHandler(e) {
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
                 body: JSON.stringify({
                     model: 'gpt-4o-mini', // Use mini for faster, cheaper corrections
+                    response_format: { type: 'json_object' },   // v24.71 — JSON so the app's tutoring add-ons can't leak into the student's text
                     messages: [
                         {
                             role: 'system',
-                            content: `You are an advanced grammar and writing assistant like Grammarly. Fix:
+                            content: `Return ONLY JSON: {"text":"<the corrected text>"}. Keep every paragraph break exactly where it is. You are an advanced grammar and writing assistant like Grammarly. Fix:
 - Grammar errors (subject-verb agreement, tense issues, etc.)
 - Spelling mistakes
 - Punctuation errors
@@ -17417,7 +17420,7 @@ Return ONLY the corrected text with NO explanations, NO quotes, NO commentary. P
                         },
                         { role: 'user', content: text }
                     ],
-                    max_tokens: 600,
+                    max_tokens: Math.min(4000, Math.ceil(text.length / 3) + 200),
                     temperature: 0.3 // Lower temperature for consistent corrections
                 })
             });
@@ -17425,7 +17428,13 @@ Return ONLY the corrected text with NO explanations, NO quotes, NO commentary. P
             const data = await res.json();
             if (data.error) return;
 
-            const corrected = data.choices[0].message.content.trim();
+            let corrected = '';
+            try { corrected = String(JSON.parse(data.choices[0].message.content).text || '').trim(); } catch (_) { return; }
+            // Never replace the student's writing with a shortened or padded copy
+            const wc = s => String(s).trim().split(/\s+/).filter(Boolean).length, a = wc(text), b = wc(corrected);
+            if (!corrected || (data.choices[0].finish_reason === 'length') || b < a * 0.9 || b > a * 1.15 + 2) return;
+            if ((text.match(/\n/g) || []).length !== (corrected.match(/\n/g) || []).length) return;
+            if (localStorage.getItem('typing_assist') !== 'true') return;
 
             // Only apply if significantly different and cursor is at end (user stopped typing)
             if (corrected !== text && englishInput && englishInput === document.activeElement) {
@@ -19951,7 +19960,7 @@ async function _scanExtract() {
     try {
         var res = await fetch('https://api.openai.com/v1/chat/completions', {
             method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-            body: JSON.stringify({ model: 'gpt-4o', temperature: 0.1, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: sys }, { role: 'user', content: [{ type: 'text', text: 'Read this worksheet and list every problem.' }, { type: 'image_url', image_url: { url: _scanImage } }] }] })
+            body: JSON.stringify({ model: 'gpt-4o', temperature: 0.1, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: sys }, { role: 'user', content: [{ type: 'text', text: (window._scanImages && _scanImages.length > 1 ? 'These ' + _scanImages.length + ' photos are pages of the same worksheet, in order. Read every page and list every problem.' : 'Read this worksheet and list every problem.') }].concat((window._scanImages && _scanImages.length ? _scanImages : [_scanImage]).map(function (u) { return { type: 'image_url', image_url: { url: u } }; })) }] })
         });
         var data = await res.json();
         if (data && data.error) throw new Error(data.error.message);
@@ -26581,6 +26590,24 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // AUTO-UPDATING UPDATES TAB
 // ============================================
 const UPDATE_LOG = [
+    {
+        version: 'v24.71',
+        date: 'December 6, 2026',
+        tag: 'SNAP A PHOTO + PHONE REVAMP',
+        tagColor: '#00CEC9',
+        changes: [
+            'SNAP A PHOTO — One camera flow for all of NEXUS. Tap the camera in the new bottom bar (or Snap a problem / Scan & Guide): take a photo or pick several from your gallery (up to 6 pages), then crop, rotate, and turn on "Clearer text". Then choose what NEXUS does with it: solve it step by step, walk you through every problem, make notes and a course, help with writing, or save it to your Notebook.',
+            'PHOTO CHECK — Before anything is sent, NEXUS checks each photo for blur, darkness, glare and low resolution, and offers a one-tap Retake. Tips on the first screen show how to take a photo the AI can read.',
+            'FASTER ON CELL DATA — Photos are shrunk on your device before sending (a 5 MB phone photo becomes about 300 KB). This works for every upload button, not just the new camera.',
+            'PHONE LAYOUT — New bottom bar on phones: Home · Math · Snap · Notes · More. The menu button no longer covers the page, Settings and Help moved into the menu, and the bar hides while you type.',
+            'ENGLISH AID: IMPROVE — The Improve tool now has a Custom box next to the "Make it" dropdown: type exactly what you want ("sound more confident", "keep it under 100 words"). The dropdown still works, and you can use both together.',
+            'ENGLISH AID: AUTO-FIX SWITCH — Auto-fixing grammar as you type now has an On/Off button right under the text box, and it\'s easier to find in Settings → AI Behavior. It\'s off unless you turn it on. When it\'s on, it no longer joins your paragraphs together, breaks web addresses like nexusasc.com, or replaces long writing with a shortened copy.',
+            'ENGLISH AID: WORD COUNT FIX — The word count under the text box now updates when text is changed for you (by auto-fix, "Use this text" or a sample), and no longer skips words written between < and > signs.',
+            'Scan & Guide can now read several pages at once.',
+            'IMPORT ANY FILE — "Make notes & a course" and Snap now take any file: PDF, PowerPoint, Word, Google Docs downloads, spreadsheets (.xlsx), OpenDocument, e-books, web pages, RTF, code and text — even old .doc and .ppt files, where NEXUS pulls out the readable text. In Snap, PDF pages open as pages you can crop and send anywhere.',
+            'CLEAN COPYING — Text you copy from NEXUS now pastes into Google Docs, Word or email without the NEXUS font, colors or dark background.',
+        ]
+    },
     {
         version: 'v24.70',
         date: 'December 6, 2026',
@@ -38550,7 +38577,9 @@ var NxEng = (function () {
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
     var plain = function (h) { return String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*<p[^>]*>/gi, '\n\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim(); };
     var paras = function (t) { return String(t || '').trim().split(/\n\s*\n|\r\n\s*\r\n/).map(function (p) { return '<p>' + esc(p.trim()).replace(/\n/g, '<br>') + '</p>'; }).join(''); };
-    var words = function (t) { return String(t || '').replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter(Boolean).length; };
+    // v24.71 — a "word" must contain a letter or digit (a lone "—" or "&" isn't a word)
+    var wcount = function (t) { return String(t || '').trim().split(/\s+/).filter(function (w) { return /[A-Za-z0-9À-ɏͰ-῿぀-鿿]/.test(w); }).length; };
+    var words = function (t) { return wcount(String(t || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')); };
 
     // ── the tools ─────────────────────────────────────────────────────
     var TOOLS = [
@@ -38585,6 +38614,8 @@ var NxEng = (function () {
         ],
         summarize: [{ id: 'len', label: 'Length', kind: 'select', items: [['short', 'Short (~50 words)'], ['medium', 'Medium (~120 words)'], ['long', 'Detailed (~250 words)'], ['bullets', 'Key points (bullets)']], def: 'medium' }]
     };
+    // v24.71 — Improve: a Custom box (like Write's Word count box); the "Make it" dropdown stays
+    (OPTS.rewrite || []).push({ id: 'custom', label: 'Custom (optional)', kind: 'text', ph: 'e.g. sound more confident, keep it under 100 words', wide: true });
     var LEVEL = { auto: '', g910: 'Write at a Grade 9–10 level.', g1112: 'Write at a Grade 11–12 level.', college: 'Write at a first-year college level.' };
     var TONE = { auto: '', formal: 'TONE: formal and academic.', persuasive: 'TONE: persuasive — take a clear position and argue it.', casual: 'TONE: casual and friendly.', vivid: 'TONE: descriptive and vivid, rich in concrete sensory detail.' };
 
@@ -38649,8 +38680,11 @@ var NxEng = (function () {
     }
     function countInput() {
         var ta = $('english-input'), c = $('nxe-in-count'); if (!ta || !c) return;
-        var n = words(ta.value); c.textContent = n ? n + (n === 1 ? ' word' : ' words') : '';
+        ta._nxeLast = ta.value;   // count the raw text — don't strip "<...>" from what the student typed
+        var n = wcount(ta.value); c.textContent = n ? n + (n === 1 ? ' word' : ' words') : '';
     }
+    // Text can change without an "input" event (auto-fix, samples, "Use this text") — keep the count honest.
+    setInterval(function () { var ta = $('english-input'); if (ta && ta._nxeLast !== ta.value && ta.offsetParent) countInput(); }, 700);
     function renderAll() { renderTools(); renderOpts(); renderHead(); renderOut(); }
 
     // ── AI calls ──────────────────────────────────────────────────────
@@ -38676,9 +38710,10 @@ var NxEng = (function () {
 
     var P = {
         grammar: 'You are a careful English editor for a student. Fix ALL spelling, grammar, punctuation, capitalization, agreement, tense, run-ons, fragments and comma splices. Keep the student\'s voice, meaning and word choices wherever they are already correct — do not rewrite for style. Return ONLY JSON: {"corrected":"the full corrected text, paragraphs separated by a blank line","changes":[{"before":"exact original phrase","after":"corrected phrase","why":"short reason a student understands"}],"note":"one encouraging sentence about the most common mistake type, or empty"}. List every change, max 25. If there are no errors, return the text unchanged and an empty changes list.',
-        rewrite: function (goal) {
+        rewrite: function (goal, custom) {
+            custom = String(custom || '').replace(/[\r\n\t"<>{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
             var g = { clearer: 'clearer and easier to follow — tighter sentences, smoother transitions, no vague wording', stronger: 'stronger and more vivid — concrete word choices, varied sentence rhythm, better flow', formal: 'more formal and academic — no contractions or slang, precise vocabulary', casual: 'more casual and conversational', simpler: 'simpler — shorter sentences and everyday words a 9th grader reads easily', shorter: 'about 40% shorter while keeping every important idea', longer: 'about 50% longer by developing the ideas further — no filler' }[goal] || 'clearer';
-            return 'You are a writing coach. Rewrite the student\'s text to be ' + g + '. Keep the original meaning, facts and argument. Return ONLY the rewritten text as clean HTML paragraphs (<p>). No headings, no notes, no explanation.';
+            return 'You are a writing coach. Rewrite the student\'s text to be ' + g + '.' + (custom ? ' The student also asked: "' + custom + '" — follow that too (it wins if it conflicts with the line before).' : '') + ' Keep the original meaning, facts and argument. Return ONLY the rewritten text as clean HTML paragraphs (<p>). No headings, no notes, no explanation.';
         },
         outline: function (etype, body) {
             return 'You are an essay-planning coach. From the student\'s topic, prompt or thesis, build a complete essay OUTLINE — a scaffold, NOT the essay.' + (etype && etype !== 'auto' ? ' Essay type: ' + etype + '.' : '') + ' Use exactly ' + body + ' body paragraphs. Return clean HTML:\n<h3>Thesis</h3><p>one sharp, arguable thesis sentence</p>\n<h3>Introduction</h3><ul><li>Hook idea</li><li>Context to include</li><li>Thesis placement</li></ul>\nFor EACH body paragraph: <h3>Body paragraph N</h3><ul><li><strong>Topic sentence:</strong> …</li><li>Point …</li><li>Point …</li><li><em>Evidence to find: what kind of quote, fact or example would prove this</em></li></ul>\n' + (etype === 'argumentative' || etype === 'auto' ? '<h3>Counterargument</h3><ul><li>Strongest opposing view</li><li>How to answer it</li></ul>\n' : '') + '<h3>Conclusion</h3><ul><li>Thesis restated in new words</li><li>The "so what" — why it matters</li></ul>\nNo markdown. Keep it skimmable.';
@@ -38713,7 +38748,7 @@ var NxEng = (function () {
             if (tool === 'grade') return await doGrade(text, img);
             if (tool === 'grammar') return await doGrammar(text, img);
             busy(tool, { rewrite: 'Rewriting…', outline: 'Building your outline…', summarize: 'Summarizing…', analyze: 'Analyzing…', original: 'Checking originality…' }[tool]);
-            var sys = typeof P[tool] === 'function' ? (tool === 'rewrite' ? P.rewrite(val('rewrite', 'goal')) : tool === 'outline' ? P.outline(val('outline', 'etype'), val('outline', 'body')) : P.summarize(val('summarize', 'len'))) : P[tool];
+            var sys = typeof P[tool] === 'function' ? (tool === 'rewrite' ? P.rewrite(val('rewrite', 'goal'), val('rewrite', 'custom')) : tool === 'outline' ? P.outline(val('outline', 'etype'), val('outline', 'body')) : P.summarize(val('summarize', 'len'))) : P[tool];
             var out = await chat([{ role: 'system', content: sys }, { role: 'user', content: userMsg(text, img, 'Use the text in the attached image.') }], { temperature: tool === 'rewrite' ? 0.6 : 0.3, max_tokens: 3000 });
             var html = cleanHtml(out);
             done(tool, { html: '<div class="nxe-doc">' + html + '</div>', text: plain(html), useText: tool === 'rewrite' });
@@ -39757,9 +39792,57 @@ var NxCourse = (function () {
         if (/\.docx$/.test(n)) return readDocx(file);
         if (/\.pdf$/.test(n) || t === 'application/pdf') return readPdf(file, note);
         if (/^image\//.test(t) || /\.(png|jpe?g|webp|gif|bmp)$/.test(n)) { note('Reading the photo…'); var url = await new Promise(function (r) { var fr = new FileReader(); fr.onload = function () { r(fr.result); }; fr.readAsDataURL(file); }); return [{ label: 'Photo', text: await transcribe(await shrink(url, 1600)) }]; }
-        if (/\.(txt|md|csv|rtf)$/.test(n) || /^text\//.test(t)) { var tx = await file.text(); return [{ label: 'Notes', text: tx }]; }
-        if (/\.(ppt|doc|key|pages|odp|odt)$/.test(n)) throw new Error('Save it as .pptx, .docx or PDF first, then import it.');
-        throw new Error('That file type isn\'t supported yet.');
+        // v24.71 — ANY file: web pages, code, spreadsheets, OpenDocument, e-books, old Word/PowerPoint…
+        if (/^(audio|video)\//.test(t) || /\.(mp3|m4a|wav|ogg|mp4|mov|webm|avi|mkv)$/.test(n)) throw new Error('Audio and video can\'t be read yet — paste a transcript instead.');
+        if (/\.(heic|heif)$/.test(n) || /heic|heif/.test(t)) throw new Error('HEIC photos can\'t be opened here — use Snap a photo, or save it as JPG.');
+        if (/\.rtf$/.test(n)) return [{ label: 'Notes', text: rtfText(await file.text()) }];
+        if (/\.(html?|xhtml|xml|svg)$/.test(n) || /html|xml/.test(t)) return [{ label: 'Page', text: tagText(await file.text()) }];
+        var buf = new Uint8Array(await file.arrayBuffer());
+        if (buf[0] === 0x50 && buf[1] === 0x4B) { note('Opening the file…'); return readZipAny(file, n); }   // .xlsx .odt .odp .ods .epub …
+        var txt = decodeText(buf);
+        if (txt) return [{ label: 'Notes', text: txt }];
+        var runs = printableRuns(buf);   // old binary .doc / .ppt etc.: pull out the readable text
+        if (runs.length >= 200) return [{ label: 'Text found in the file', text: runs }];
+        throw new Error('Couldn\'t find readable text in this file' + (/\.(ppt|doc|key|pages)$/.test(n) ? ' — save it as .pptx, .docx or PDF and try again.' : '.'));
+    }
+    function tagText(h) {
+        return String(h || '').replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|h\d|tr|text:p|text:h|a:p)>/gi, '\n').replace(/<[^>]+>/g, ' ')
+            .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, '\'').replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*/g, '\n\n').trim();
+    }
+    function rtfText(r) { return String(r || '').replace(/\\par[d]?\b/g, '\n').replace(/\{\\\*[^{}]*\}/g, '').replace(/\\'[0-9a-f]{2}/gi, '').replace(/\\[a-z]+-?\d* ?/gi, '').replace(/[{}]/g, '').replace(/\n{3,}/g, '\n\n').trim(); }
+    function decodeText(buf) {   // treat as text only if it really looks like text
+        var s; try { s = new TextDecoder('utf-8', { fatal: false }).decode(buf.subarray(0, 4000000)); } catch (_) { return ''; }
+        var sample = s.slice(0, 20000), bad = 0; for (var i = 0; i < sample.length; i++) { var c = sample.charCodeAt(i); if (c === 0xFFFD || (c < 32 && c !== 9 && c !== 10 && c !== 13)) bad++; }
+        return sample.length && bad / sample.length < 0.02 ? s.trim() : '';
+    }
+    function printableRuns(buf) {
+        var out = [], cur = '', lim = Math.min(buf.length, 8000000);
+        for (var i = 0; i < lim; i++) {   // ASCII runs (and UTF-16LE text, common in old Office files)
+            var c = buf[i];
+            if (c >= 32 && c < 127) cur += String.fromCharCode(c);
+            else if (c === 0 && cur && i + 1 < lim && buf[i + 1] >= 32 && buf[i + 1] < 127) continue;
+            else { if (cur.length >= 6 && /[a-z]{3}/i.test(cur) && / /.test(cur)) out.push(cur.trim()); cur = ''; }
+        }
+        return out.filter(function (x, k) { return out.indexOf(x) === k; }).join('\n').slice(0, 200000);
+    }
+    async function readZipAny(file, n) {
+        var Z = await zip(), z = await Z.loadAsync(file), names = Object.keys(z.files).filter(function (k) { return !z.files[k].dir; }), segs = [];
+        if (/\.xlsx$/.test(n) || z.file('xl/workbook.xml')) {   // spreadsheet: shared strings + sheet values
+            var ss = z.file('xl/sharedStrings.xml') ? (await z.file('xl/sharedStrings.xml').async('string')).match(/<t[^>]*>[\s\S]*?<\/t>/g) || [] : [];
+            var strs = ss.map(function (x) { return tagText(x); });
+            var sheets = names.filter(function (k) { return /^xl\/worksheets\/sheet\d+\.xml$/.test(k); }).sort(function (a, b) { return parseInt(a.replace(/\D/g, ''), 10) - parseInt(b.replace(/\D/g, ''), 10); });
+            for (var s = 0; s < sheets.length && s < 20; s++) {
+                var x = await z.file(sheets[s]).async('string'), rows = x.match(/<row[\s\S]*?<\/row>/g) || [];
+                var lines = rows.slice(0, 2000).map(function (r) { return (r.match(/<c[^>]*>[\s\S]*?<\/c>/g) || []).map(function (c) { var v = (c.match(/<v>([\s\S]*?)<\/v>/) || [])[1] || (c.match(/<t[^>]*>([\s\S]*?)<\/t>/) || [])[1] || ''; return / t="s"/.test(c) ? (strs[+v] || '') : tagText(v); }).join(' | '); }).filter(function (l) { return l.replace(/[ |]/g, ''); });
+                if (lines.length) segs.push({ label: 'Sheet ' + (s + 1), text: lines.join('\n') });
+            }
+            if (segs.length) return segs;
+        }
+        // OpenDocument, e-books and other zipped documents: read every text part in order
+        var parts = names.filter(function (k) { return /\.(xml|x?html?)$/i.test(k) && !/(^|\/)(styles|settings|meta|manifest|\[Content_Types\]|theme\d*|fontTable|webSettings|app|core|container)\.xml$/i.test(k) && !/_rels\//.test(k); }).sort();
+        for (var i = 0; i < parts.length && segs.length < 300; i++) { var tx = tagText(await z.file(parts[i]).async('string')); if (tx.length > 20) segs.push({ label: parts[i].split('/').pop().replace(/\.\w+$/, ''), text: tx }); }
+        if (!segs.length) throw new Error('Couldn\'t find readable text in this file.');
+        return segs;
     }
     function chunk(source, segs) {   // → [{src, label, text}] pieces ≤ ~1200 chars
         var out = [];
@@ -39782,8 +39865,8 @@ var NxCourse = (function () {
         m.innerHTML = '<div class="nxcr-dialog" role="dialog" aria-label="Import to a course">'
             + '<div class="nxcr-dhead"><div><h2><i class="ph ph-books"></i> Turn your material into a course</h2><p>Notes, slides, Word docs, PDFs, photos of notes, old tests — add as many as you want.</p></div>'
             + '<button class="nxcr-x" aria-label="Close" onclick="NxCourse.closeImport()"><i class="ph ph-x"></i></button></div>'
-            + '<label class="nxcr-drop" id="nxcr-drop"><input type="file" multiple accept=".pdf,.pptx,.docx,.txt,.md,image/*" onchange="NxCourse.addFiles(this.files);this.value=\'\'">'
-            + '<i class="ph ph-upload-simple"></i><b>Drop files here or tap to choose</b><small>PDF · PowerPoint (.pptx) · Word (.docx) · photos · text</small></label>'
+            + '<label class="nxcr-drop" id="nxcr-drop"><input type="file" multiple onchange="NxCourse.addFiles(this.files);this.value=\'\'">'
+            + '<i class="ph ph-upload-simple"></i><b>Drop files here or tap to choose</b><small>Any file — PDF, slides, Word, Google Docs downloads, spreadsheets, web pages, photos, text</small></label>'
             + '<textarea id="nxcr-paste" class="nxcr-text" placeholder="…or paste notes, a study guide or test questions here"></textarea>'
             + '<div id="nxcr-items" class="nxcr-items"></div>'
             + '<div class="nxcr-row2"><label>Subject<select id="nxcr-subj"><option value="">Figure it out</option>' + SUBJECTS.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select></label>'
@@ -40150,3 +40233,466 @@ window._signupSelectedModules = function () { return NEXUS_MODULES.filter(functi
         return r;
     };
 })();
+
+// ════════════════════════════════════════════════════════════════════════
+// v24.71 — NxSnap: ONE photo flow for all of NEXUS, built for phones first.
+//   1. PHOTO  — "Take a photo" (opens the back camera) or "Choose from your photos"
+//               (several at once), plus paste / drag-and-drop on a computer.
+//               Tips for taking a photo the AI can read.
+//   2. FIX IT — up to 6 pages: crop (drag the corners, or arrow keys), rotate,
+//               "Clearer text" boost, retake, remove. A quality check warns about
+//               blur, darkness, glare and low resolution BEFORE anything is sent.
+//   3. SEND   — Solve it (Math Lab) · Walk me through every problem (Scan & Guide)
+//               · Make notes & a course · Writing help · Save to Notebook.
+// Every photo is shrunk on the device (≤1600 px JPEG) first: a 12-megapixel
+// phone photo goes from ~5 MB to ~300 KB, so it sends fast on cell data.
+// Also adds the phone tab bar (Home · Math · Snap · Notes · More).
+// ════════════════════════════════════════════════════════════════════════
+var NxSnap = (function () {
+    var MAX_PAGES = 6, BASE = 2000, OUT = 1600;
+    var S = { pages: [], cur: 0, intent: '', step: 'start', pushed: false, replace: -1 };
+    var $ = function (id) { return document.getElementById(id); };
+    var E = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    var toast = function (m, t, ms) { if (typeof showToast === 'function') showToast(m, t || 'info', ms || 3500); };
+    var coarse = function () { try { return matchMedia('(pointer: coarse)').matches || innerWidth <= 768; } catch (_) { return false; } };
+    var canvas = function (w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; };
+    var INTENTS = {
+        math: { icon: 'ph-function', title: 'Solve it step by step', sub: 'Math Lab explains how to solve it, one step at a time.', go: 'Solve it', one: true, note: true },
+        scan: { icon: 'ph-footprints', title: 'Walk me through every problem', sub: 'Finds each question on the page and guides you through them one by one.', go: 'Find the problems' },
+        course: { icon: 'ph-books', title: 'Make notes & a course', sub: 'Turns photos of notes, slides or a study guide into lessons, flashcards and quizzes.', go: 'Build a course' },
+        writing: { icon: 'ph-pen-nib', title: 'Help with writing or reading', sub: 'Essay feedback, a writing prompt or a reading passage, in English Aid.', go: 'Open in English Aid', one: true, note: true },
+        notebook: { icon: 'ph-notebook', title: 'Save to my Notebook', sub: 'Keep the photo in your notes on this device.', go: 'Save to Notebook' }
+    };
+    var TIPS = [
+        ['ph-sun', 'Bright, even light', 'Near a window or a lamp. Don\'t let your phone or hand cast a shadow.'],
+        ['ph-arrow-down', 'Straight above the page', 'Hold the phone flat over the page, not at an angle.'],
+        ['ph-frame-corners', 'Fill the screen', 'Get close so the problem fills the photo. You can crop next.'],
+        ['ph-hand', 'Hold still, tap to focus', 'Tap the screen on the text before you take the picture.'],
+        ['ph-files', 'One page per photo', 'Several pages? Take them one at a time — up to ' + MAX_PAGES + '.'],
+        ['ph-pencil-simple', 'Dark writing reads best', 'Light pencil is hard to read. Pen or a dark pencil works better.']
+    ];
+
+    // ───────────── image work (all on the device) ─────────────
+    function loadImg(src) { return new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = function () { rej(new Error('Couldn\'t open that image.')); }; i.src = src; }); }
+    function isHeic(f) { return /heic|heif/i.test((f.type || '') + ' ' + (f.name || '')); }
+    async function prepareCanvas(file, max) {   // File → canvas (phone rotation applied), longest side ≤ max
+        var url = URL.createObjectURL(file), img;
+        try { img = await loadImg(url); }
+        catch (e) { throw new Error(isHeic(file) ? 'This photo is in HEIC format, which this browser can\'t open. Use "Take a photo" in NEXUS, or set your camera to "Most Compatible".' : 'Couldn\'t open that image — try a JPG or PNG.'); }
+        finally { setTimeout(function () { URL.revokeObjectURL(url); }, 0); }
+        var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h)), c = canvas(Math.round(w * k), Math.round(h * k)), x = c.getContext('2d');
+        x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
+        c._origW = w; c._origH = h;
+        return c;
+    }
+    // Shrink any photo for sending — used by the old upload buttons too.
+    async function prepare(file, max) { var c = await prepareCanvas(file, max || OUT); return c.toDataURL('image/jpeg', 0.85); }
+    function quality(c) {   // → { issues: [{k, t}] }  — measured on the middle of the photo
+        var cw = Math.round(c.width * 0.7), ch = Math.round(c.height * 0.7), k = Math.min(1, 900 / cw), W = Math.max(8, Math.round(cw * k)), H = Math.max(8, Math.round(ch * k));
+        var s = canvas(W, H), x = s.getContext('2d'); x.drawImage(c, Math.round(c.width * 0.15), Math.round(c.height * 0.15), cw, ch, 0, 0, W, H);
+        var a = x.getImageData(0, 0, W, H).data, n = W * H, g = new Float32Array(n), sum = 0, sq = 0, hot = 0;
+        for (var i = 0, j = 0; i < n; i++, j += 4) { var v = 0.299 * a[j] + 0.587 * a[j + 1] + 0.114 * a[j + 2]; g[i] = v; sum += v; sq += v * v; if (v > 252) hot++; }
+        var mean = sum / n, sd = Math.sqrt(Math.max(0, sq / n - mean * mean)), lm = 0, lv = 0, cnt = 0;
+        for (var y = 1; y < H - 1; y++) for (var xx = 1; xx < W - 1; xx++) { var p = y * W + xx, l = 4 * g[p] - g[p - 1] - g[p + 1] - g[p - W] - g[p + W]; lm += l; lv += l * l; cnt++; }
+        var focus = cnt ? lv / cnt - (lm / cnt) * (lm / cnt) : 0, issues = [];
+        if (Math.min(c._origW || c.width, c._origH || c.height) < 480) issues.push({ k: 'small', t: 'Low resolution — move closer, or use a bigger photo.' });
+        if (mean < 70) issues.push({ k: 'dark', t: 'Too dark — turn on a light or move near a window.' });
+        else if (hot / n > 0.25 && sd > 40) issues.push({ k: 'glare', t: 'Glare or very bright spots — tilt the page a little or turn off the flash.' });
+        if (sd < 6) issues.push({ k: 'blank', t: 'There isn\'t much to read here — make sure the page is in the photo.' });
+        else if (focus < 60) issues.push({ k: 'blur', t: 'This might be blurry — hold still, tap to focus, and retake if the text looks fuzzy.' });
+        return { issues: issues, focus: Math.round(focus), mean: Math.round(mean), sd: Math.round(sd) };
+    }
+    function rotated(p, max) {
+        var r = ((p.rot % 360) + 360) % 360, sw = r % 180 ? p.h : p.w, sh = r % 180 ? p.w : p.h, k = max ? Math.min(1, max / Math.max(sw, sh)) : 1;
+        var c = canvas(Math.round(sw * k), Math.round(sh * k)), x = c.getContext('2d');
+        x.imageSmoothingQuality = 'high'; x.translate(c.width / 2, c.height / 2); x.rotate(r * Math.PI / 180);
+        x.drawImage(p.img, -p.w * k / 2, -p.h * k / 2, p.w * k, p.h * k);
+        return c;
+    }
+    function enhance(c) {   // "Clearer text": stretch the light/dark range so paper goes white and ink goes dark
+        var x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height), a = d.data, n = a.length / 4, hist = new Uint32Array(256), i;
+        for (i = 0; i < a.length; i += 4) hist[(a[i] * 77 + a[i + 1] * 150 + a[i + 2] * 29) >> 8]++;
+        var lo = 0, hi = 255, acc = 0;
+        while (lo < 254 && (acc += hist[lo]) < n * 0.01) lo++;
+        acc = 0; while (hi > 1 && (acc += hist[hi]) < n * 0.06) hi--;   // paper is the big bright mass
+        if (hi - lo < 30) return c;
+        var lut = new Uint8ClampedArray(256);
+        for (i = 0; i < 256; i++) { var t = Math.min(1, Math.max(0, (i - lo) / (hi - lo))); lut[i] = Math.round(255 * Math.pow(t, 1.25)); }
+        for (i = 0; i < a.length; i += 4) { a[i] = lut[a[i]]; a[i + 1] = lut[a[i + 1]]; a[i + 2] = lut[a[i + 2]]; }
+        x.putImageData(d, 0, 0); return c;
+    }
+    function render(p, max) {
+        var src = rotated(p), cr = p.crop, cx = Math.round(cr.x * src.width), cy = Math.round(cr.y * src.height), cw = Math.max(8, Math.round(cr.w * src.width)), ch = Math.max(8, Math.round(cr.h * src.height));
+        var k = Math.min(1, max / Math.max(cw, ch)), c = canvas(Math.round(cw * k), Math.round(ch * k)), x = c.getContext('2d');
+        x.imageSmoothingQuality = 'high'; x.drawImage(src, cx, cy, cw, ch, 0, 0, c.width, c.height);
+        return p.enhance ? enhance(c) : c;
+    }
+    function output(p, max, q) { return render(p, max || OUT).toDataURL('image/jpeg', q || 0.85); }
+    function toFile(dataUrl, name) {
+        var b = atob(dataUrl.split(',')[1]), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+        try { return new File([u], name, { type: 'image/jpeg' }); } catch (_) { var bl = new Blob([u], { type: 'image/jpeg' }); bl.name = name; return bl; }
+    }
+
+    // ───────────── pages ─────────────
+    // v24.71 — photos AND any file: PDF pages become editable pages; other files (slides,
+    // docs, spreadsheets…) go to "Make notes & a course", which can read them.
+    var isImg = function (f) { return /^image\//.test(f.type || '') || /\.(heic|heif|jpe?g|png|webp|gif|bmp)$/i.test(f.name || ''); };
+    var isPdf = function (f) { return f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''); };
+    async function pushCanvas(c, digital) {
+        var blob = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.92); });
+        var img = await loadImg(URL.createObjectURL(blob));
+        var page = { img: img, w: c.width, h: c.height, rot: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, enhance: false, digital: !!digital, q: digital ? { issues: [] } : quality(c) };   // PDF pages aren't photos: no blur/glare check
+        if (S.replace >= 0 && S.pages[S.replace]) { drop(S.pages[S.replace]); S.pages[S.replace] = page; S.cur = S.replace; S.replace = -1; }
+        else { S.pages.push(page); S.cur = S.pages.length - 1; }
+    }
+    async function addPdf(file) {
+        if (typeof _loadPdfJs !== 'function') throw new Error('PDF reader didn\'t load — try again.');
+        var lib = await _loadPdfJs(), pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+        var n = Math.min(pdf.numPages, MAX_PAGES - S.pages.length);
+        for (var i = 1; i <= n; i++) {
+            var pg = await pdf.getPage(i), v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(3, BASE / Math.max(v1.width, v1.height)) });
+            var c = canvas(Math.round(vp.width), Math.round(vp.height)), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+            await pg.render({ canvasContext: x, viewport: vp }).promise; c._origW = c.width; c._origH = c.height;
+            await pushCanvas(c, true);
+        }
+        if (pdf.numPages > n) toast('Added the first ' + n + ' page' + (n === 1 ? '' : 's') + ' of the PDF (max ' + MAX_PAGES + '). For the whole PDF, use "Make notes & a course".', 'info', 6000);
+    }
+    async function addFiles(list) {
+        var files = [].slice.call(list || []).filter(Boolean); if (!files.length) return;
+        var others = files.filter(function (f) { return !isImg(f) && !isPdf(f); });
+        files = files.filter(function (f) { return isImg(f) || isPdf(f); });
+        if (others.length) {
+            S.others = (S.others || []).concat(others);
+            if (!files.length && !S.pages.length) {   // only non-photo files → straight to the course builder
+                var o = S.others; S.others = [];
+                close('nav');
+                setTimeout(function () { if (typeof switchTab === 'function') switchTab('teach'); setTimeout(function () { if (window.NxCourse) { NxCourse.openImport(); NxCourse.addFiles(o); } }, 250); }, 60);
+                toast('Opening "Make notes & a course" — it reads slides, docs, spreadsheets and more.', 'info', 4500);
+                return;
+            }
+        }
+        if (!files.length) { draw(); return; }
+        S.step = 'review'; paint('<div class="nxsnap-wait"><i class="ph ph-spinner ph-spin"></i> Getting your pages ready…</div>');
+        var full = false;
+        for (var f = 0; f < files.length; f++) {
+            var file = files[f];
+            if (S.pages.length >= MAX_PAGES && S.replace < 0) { full = true; break; }
+            if (file.size > 40 * 1024 * 1024) { toast('"' + (file.name || 'That file') + '" is over 40 MB.', 'warning'); continue; }
+            try {
+                if (isPdf(file)) { S.replace = -1; await addPdf(file); }
+                else await pushCanvas(await prepareCanvas(file, BASE));
+            } catch (e) { toast(e.message || 'Couldn\'t open that file.', 'error', 6000); }
+        }
+        if (full) toast('Up to ' + MAX_PAGES + ' pages at a time — the rest were skipped.', 'warning');
+        S.replace = -1;
+        if (!S.pages.length) { S.step = 'start'; }
+        draw();
+    }
+    function pickAny() { S.replace = -1; var inp = $('nxsnap-any'); if (inp) { inp.value = ''; inp.click(); } }
+    function drop(p) { try { URL.revokeObjectURL(p.img.src); } catch (_) {} }
+    function pick(camera, replaceIdx) {
+        S.replace = typeof replaceIdx === 'number' ? replaceIdx : -1;
+        var inp = $(camera ? 'nxsnap-cam' : 'nxsnap-pick'); if (inp) { inp.value = ''; inp.click(); }
+    }
+    function removePage(i) { var p = S.pages[i]; if (!p) return; drop(p); S.pages.splice(i, 1); S.cur = Math.min(S.cur, S.pages.length - 1); if (!S.pages.length) S.step = 'start'; draw(); }
+    function select(i) { if (S.pages[i]) { S.cur = i; draw(); } }
+    function rotate() { var p = S.pages[S.cur]; if (!p) return; p.rot = (p.rot + 90) % 360; p.crop = { x: 0, y: 0, w: 1, h: 1 }; draw(); announce('Rotated.'); }
+    function toggleEnhance() { var p = S.pages[S.cur]; if (!p) return; p.enhance = !p.enhance; draw(); announce(p.enhance ? 'Clearer text on.' : 'Clearer text off.'); }
+    function resetCrop() { var p = S.pages[S.cur]; if (!p) return; p.crop = { x: 0, y: 0, w: 1, h: 1 }; draw(); announce('Crop reset to the whole photo.'); }
+    function announce(m) { var l = $('nxsnap-live'); if (l) { l.textContent = ''; setTimeout(function () { l.textContent = m; }, 30); } }
+
+    // ───────────── the sheet ─────────────
+    function open(intent) {
+        if (typeof trackFeature === 'function') trackFeature('snap_open');
+        close(true);
+        S.pages = []; S.others = []; S.cur = 0; S.intent = INTENTS[intent] ? intent : ''; S.step = 'start'; S.replace = -1;
+        var m = document.createElement('div'); m.id = 'nxsnap'; m.className = 'nxsnap';
+        m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'nxsnap-title');
+        m.innerHTML = '<div class="nxsnap-panel">'
+            + '<header class="nxsnap-head"><button class="nxsnap-ic" id="nxsnap-back" aria-label="Back" onclick="NxSnap.back()"><i class="ph ph-arrow-left"></i></button>'
+            + '<h2 id="nxsnap-title">Snap a photo</h2><button class="nxsnap-ic" aria-label="Close" onclick="NxSnap.close()"><i class="ph ph-x"></i></button></header>'
+            + '<ol class="nxsnap-steps" id="nxsnap-steps" aria-label="Steps"></ol>'
+            + '<div class="nxsnap-body" id="nxsnap-body"></div><footer class="nxsnap-foot" id="nxsnap-foot"></footer>'
+            + '<div id="nxsnap-live" class="nxsnap-sr" aria-live="polite"></div></div>'
+            + '<input type="file" id="nxsnap-cam" accept="image/*" capture="environment" hidden onchange="NxSnap.addFiles(this.files)">'
+            + '<input type="file" id="nxsnap-pick" accept="image/*" multiple hidden onchange="NxSnap.addFiles(this.files)">'
+            + '<input type="file" id="nxsnap-any" multiple hidden onchange="NxSnap.addFiles(this.files)">';
+        document.body.appendChild(m);
+        document.body.classList.add('nxsnap-open');
+        m.addEventListener('dragover', function (e) { e.preventDefault(); m.classList.add('drag'); });
+        m.addEventListener('dragleave', function (e) { if (e.target === m) m.classList.remove('drag'); });
+        m.addEventListener('drop', function (e) { e.preventDefault(); m.classList.remove('drag'); if (e.dataTransfer) addFiles(e.dataTransfer.files); });
+        try { history.pushState({ nxsnap: 1 }, ''); S.pushed = true; } catch (_) { S.pushed = false; }
+        draw();
+        setTimeout(function () { var b = m.querySelector('.nxsnap-big'); if (b) b.focus(); }, 60);
+    }
+    function close(silent) {
+        var m = $('nxsnap'); if (!m) return;
+        S.pages.forEach(drop); S.pages = [];
+        m.remove(); document.body.classList.remove('nxsnap-open');
+        if (S.pushed) { S.pushed = false; if (!silent || silent === 'nav') { try { if (history.state && history.state.nxsnap) history.back(); } catch (_) {} } }
+    }
+    function back() { if (S.step === 'send') { S.step = 'review'; draw(); } else if (S.step === 'review') { S.pages.forEach(drop); S.pages = []; S.step = 'start'; draw(); } else close(); }
+    function paint(body, foot) { var b = $('nxsnap-body'), f = $('nxsnap-foot'); if (b) b.innerHTML = body; if (f) f.innerHTML = foot || ''; }
+    function steps() {
+        var el = $('nxsnap-steps'); if (!el) return;
+        var names = [['start', 'Photo'], ['review', 'Fix it'], ['send', S.intent ? INTENTS[S.intent].go : 'Send']], at = names.findIndex(function (n) { return n[0] === S.step; });
+        if (S.intent) names = names.slice(0, 3);
+        el.innerHTML = names.map(function (n, i) { return '<li class="' + (i < at ? 'done' : i === at ? 'on' : '') + '"' + (i === at ? ' aria-current="step"' : '') + '><span>' + (i + 1) + '</span>' + E(n[1]) + '</li>'; }).join('');
+    }
+    function draw() {
+        if (!$('nxsnap')) return;
+        var t = $('nxsnap-title'); if (t) t.textContent = S.intent ? INTENTS[S.intent].title : 'Snap a photo';
+        steps();
+        if (S.step === 'start') return drawStart();
+        if (S.step === 'review') return drawReview();
+        return drawSend();
+    }
+    function drawStart() {
+        var phone = coarse();
+        var h = (S.intent ? '<p class="nxsnap-for"><i class="ph ' + INTENTS[S.intent].icon + '"></i> ' + E(INTENTS[S.intent].sub) + '</p>' : '<p class="nxsnap-for"><i class="ph ph-sparkle"></i> Homework, a worksheet, notes, a textbook page — snap it and pick what NEXUS should do.</p>')
+            + '<div class="nxsnap-bigs"><button class="nxsnap-big primary" onclick="NxSnap.pick(true)"><i class="ph ph-camera"></i><b>Take a photo</b><small>' + (phone ? 'Opens your camera' : 'Uses your webcam or phone camera') + '</small></button>'
+            + '<button class="nxsnap-big" onclick="NxSnap.pick(false)"><i class="ph ph-images"></i><b>Choose from your photos</b><small>Pick one or several (up to ' + MAX_PAGES + ')</small></button></div>'
+            + '<button class="nxsnap-file" onclick="NxSnap.pickAny()"><i class="ph ph-paperclip"></i><span><b>Upload a file</b><small>PDF, slides, Word, spreadsheets — any file</small></span></button>'
+            + (phone ? '' : '<p class="nxsnap-drop"><i class="ph ph-upload-simple"></i> Or drag a photo or file here, or paste with Ctrl+V.</p>')
+            + '<section class="nxsnap-tips" aria-labelledby="nxsnap-tips-h"><h3 id="nxsnap-tips-h"><i class="ph ph-lightbulb"></i> Get a photo NEXUS can read</h3><ul>'
+            + TIPS.map(function (t) { return '<li><i class="ph ' + t[0] + '" aria-hidden="true"></i><div><b>' + E(t[1]) + '</b><small>' + E(t[2]) + '</small></div></li>'; }).join('')
+            + '</ul></section><p class="nxsnap-fine"><i class="ph ph-lightning"></i> Photos are shrunk on your device before sending, so they upload fast even on cell data.</p>';
+        paint(h, '');
+    }
+    function qualityHTML(p) {
+        if (!p.q || !p.q.issues.length) return '<div class="nxsnap-q ok"><i class="ph ph-check-circle"></i> Looks good — crop to just the part you need.</div>';
+        return '<div class="nxsnap-q warn"><i class="ph ph-warning"></i><div>' + p.q.issues.map(function (x) { return E(x.t); }).join('<br>') + '</div><button class="nxsnap-chip" onclick="NxSnap.pick(true,' + S.cur + ')"><i class="ph ph-camera-rotate"></i> Retake</button></div>';
+    }
+    function drawReview() {
+        var p = S.pages[S.cur]; if (!p) { S.step = 'start'; return drawStart(); }
+        var strip = '<div class="nxsnap-strip" role="list" aria-label="Pages">' + S.pages.map(function (pg, i) {
+            return '<div class="nxsnap-thumb' + (i === S.cur ? ' on' : '') + (pg.q && pg.q.issues.length ? ' warn' : '') + '" role="listitem"><button class="nxsnap-tbtn" onclick="NxSnap.select(' + i + ')" aria-label="Page ' + (i + 1) + (i === S.cur ? ', selected' : '') + (pg.q && pg.q.issues.length ? ', needs a look' : '') + '"><img alt="" src="' + pg.img.src + '" style="transform:rotate(' + pg.rot + 'deg)"><span>' + (i + 1) + '</span></button>'
+                + '<button class="nxsnap-tx" aria-label="Remove page ' + (i + 1) + '" onclick="NxSnap.removePage(' + i + ')"><i class="ph ph-x"></i></button></div>';
+        }).join('') + (S.pages.length < MAX_PAGES ? '<button class="nxsnap-add" onclick="NxSnap.pick(true)" aria-label="Add a page with the camera"><i class="ph ph-camera-plus"></i><span>Page</span></button><button class="nxsnap-add" onclick="NxSnap.pick(false)" aria-label="Add pages from your photos"><i class="ph ph-image-square"></i><span>Photos</span></button>' : '') + '</div>';
+        var tools = '<div class="nxsnap-tools" role="toolbar" aria-label="Edit this page">'
+            + '<button onclick="NxSnap.rotate()"><i class="ph ph-arrow-clockwise"></i><span>Rotate</span></button>'
+            + '<button onclick="NxSnap.toggleEnhance()" aria-pressed="' + (p.enhance ? 'true' : 'false') + '" class="' + (p.enhance ? 'on' : '') + '"><i class="ph ph-magic-wand"></i><span>Clearer text</span></button>'
+            + '<button onclick="NxSnap.resetCrop()"><i class="ph ph-arrows-out"></i><span>Full photo</span></button>'
+            + '<button onclick="NxSnap.pick(true,' + S.cur + ')"><i class="ph ph-camera-rotate"></i><span>Retake</span></button></div>';
+        var h = strip + '<div class="nxsnap-stage" id="nxsnap-stage"><canvas id="nxsnap-cv" aria-hidden="true"></canvas>'
+            + '<div class="nxsnap-crop" id="nxsnap-crop" tabindex="0" role="group" aria-label="Crop box. Drag the corners to crop. With the keyboard: arrow keys move it, Shift plus arrow keys resize it.">'
+            + '<span class="hd tl" data-h="tl"></span><span class="hd tr" data-h="tr"></span><span class="hd bl" data-h="bl"></span><span class="hd br" data-h="br"></span></div></div>'
+            + '<p class="nxsnap-hint">' + (coarse() ? 'Drag the corners to crop.' : 'Drag the corners to crop (or use the arrow keys).') + ' Page ' + (S.cur + 1) + ' of ' + S.pages.length + '.</p>'
+            + tools + qualityHTML(p);
+        var foot = S.intent
+            ? noteField() + '<button class="nxsnap-go" onclick="NxSnap.run()"><i class="ph ' + INTENTS[S.intent].icon + '"></i> ' + E(INTENTS[S.intent].go) + (S.pages.length > 1 && INTENTS[S.intent].one ? ' (page ' + (S.cur + 1) + ')' : '') + '</button>'
+            : '<button class="nxsnap-go" onclick="NxSnap.next()">Next: choose what to do <i class="ph ph-arrow-right"></i></button>';
+        paint(h, foot);
+        stage();
+    }
+    function noteField() {
+        if (!S.intent || !INTENTS[S.intent].note) return '';
+        var ph = S.intent === 'math' ? 'Optional: "just #4", "check my answer: x = 5"…' : 'Optional: "grade my essay", "what\'s the main idea?"…';
+        return '<label class="nxsnap-note"><span class="nxsnap-sr">Add a note for NEXUS</span><input id="nxsnap-note" maxlength="300" placeholder="' + E(ph) + '" enterkeyhint="go" onkeydown="if(event.key===\'Enter\'){event.preventDefault();NxSnap.run();}"></label>';
+    }
+    function next() { S.step = 'send'; draw(); }
+    function drawSend() {
+        var multi = S.pages.length > 1;
+        var oth = (S.others || []).length;
+        var h = '<p class="nxsnap-for"><i class="ph ph-check-circle"></i> ' + S.pages.length + ' page' + (multi ? 's' : '') + ' ready' + (oth ? ' (plus ' + oth + ' other file' + (oth === 1 ? '' : 's') + ' — only "Make notes & a course" uses ' + (oth === 1 ? 'it' : 'them') + ')' : '') + '. What should NEXUS do?</p><div class="nxsnap-intents">'
+            + Object.keys(INTENTS).map(function (k) { var it = INTENTS[k]; return '<button class="nxsnap-intent" onclick="NxSnap.run(\'' + k + '\')"><i class="ph ' + it.icon + '"></i><div><b>' + E(it.title) + '</b><small>' + E(it.sub) + (multi && it.one ? ' Uses page ' + (S.cur + 1) + '.' : '') + '</small></div><i class="ph ph-caret-right"></i></button>'; }).join('')
+            + '</div>';
+        paint(h, '');
+    }
+
+    // ───────────── crop stage ─────────────
+    function stage() {
+        var p = S.pages[S.cur], st = $('nxsnap-stage'), cv = $('nxsnap-cv'), box = $('nxsnap-crop'); if (!p || !st || !cv || !box) return;
+        var src = rotated(p, 1400), dpr = Math.min(2, window.devicePixelRatio || 1);
+        var maxW = st.clientWidth || 320, maxH = Math.max(200, Math.min(window.innerHeight * (coarse() ? 0.46 : 0.5), 560));
+        var k = Math.min(maxW / src.width, maxH / src.height), dw = Math.floor(src.width * k), dh = Math.floor(src.height * k);
+        cv.width = Math.round(dw * dpr); cv.height = Math.round(dh * dpr); cv.style.width = dw + 'px'; cv.style.height = dh + 'px';
+        var x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, cv.width, cv.height);
+        if (p.enhance) enhance(cv);
+        st.style.height = dh + 'px';
+        var place = function () { var c = p.crop; box.style.left = (cv.offsetLeft + c.x * dw) + 'px'; box.style.top = (c.y * dh) + 'px'; box.style.width = (c.w * dw) + 'px'; box.style.height = (c.h * dh) + 'px'; };
+        place();
+        var MIN = 0.08, drag = null;
+        var clamp = function (c) { c.w = Math.min(1, Math.max(MIN, c.w)); c.h = Math.min(1, Math.max(MIN, c.h)); c.x = Math.min(1 - c.w, Math.max(0, c.x)); c.y = Math.min(1 - c.h, Math.max(0, c.y)); return c; };
+        box.onpointerdown = function (e) {
+            e.preventDefault(); var hnd = e.target && e.target.getAttribute && e.target.getAttribute('data-h');
+            drag = { h: hnd || 'move', sx: e.clientX, sy: e.clientY, c: { x: p.crop.x, y: p.crop.y, w: p.crop.w, h: p.crop.h } };
+            try { box.setPointerCapture(e.pointerId); } catch (_) {}
+            box.classList.add('dragging');
+        };
+        box.onpointermove = function (e) {
+            if (!drag) return;
+            var dx = (e.clientX - drag.sx) / dw, dy = (e.clientY - drag.sy) / dh, o = drag.c, c = { x: o.x, y: o.y, w: o.w, h: o.h };
+            if (drag.h === 'move') { c.x = o.x + dx; c.y = o.y + dy; }
+            else {
+                if (/l/.test(drag.h)) { var nx = Math.min(o.x + o.w - MIN, Math.max(0, o.x + dx)); c.w = o.w + (o.x - nx); c.x = nx; }
+                if (/r/.test(drag.h)) c.w = Math.min(1 - o.x, Math.max(MIN, o.w + dx));
+                if (/t/.test(drag.h)) { var ny = Math.min(o.y + o.h - MIN, Math.max(0, o.y + dy)); c.h = o.h + (o.y - ny); c.y = ny; }
+                if (/b/.test(drag.h)) c.h = Math.min(1 - o.y, Math.max(MIN, o.h + dy));
+            }
+            p.crop = clamp(c); place();
+        };
+        box.onpointerup = box.onpointercancel = function () { if (!drag) return; drag = null; box.classList.remove('dragging'); recheck(p); };
+        box.onkeydown = function (e) {
+            var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return;
+            e.preventDefault(); var s = 0.02, c = p.crop;
+            if (e.shiftKey) { c.w += d[0] * s; c.h += d[1] * s; } else { c.x += d[0] * s; c.y += d[1] * s; }
+            p.crop = clamp(c); place();
+            clearTimeout(box._t); box._t = setTimeout(function () { recheck(p); announce('Crop ' + Math.round(p.crop.w * 100) + '% wide, ' + Math.round(p.crop.h * 100) + '% tall.'); }, 400);
+        };
+    }
+    function recheck(p) {   // quality of the CROPPED area (blur/dark matter where the problem is)
+        if (p.digital) return;
+        try {
+            var c = render({ img: p.img, w: p.w, h: p.h, rot: p.rot, crop: p.crop, enhance: false }, BASE); c._origW = Math.round(p.crop.w * (p.rot % 180 ? p.h : p.w)); c._origH = Math.round(p.crop.h * (p.rot % 180 ? p.w : p.h));
+            var before = (p.q && p.q.issues.length) || 0; p.q = quality(c);
+            var qEl = document.querySelector('#nxsnap .nxsnap-q'); if (qEl) qEl.outerHTML = qualityHTML(p);
+            var th = document.querySelectorAll('#nxsnap .nxsnap-thumb')[S.cur]; if (th) th.classList.toggle('warn', !!p.q.issues.length);
+            if (before !== p.q.issues.length) announce(p.q.issues.length ? p.q.issues[0].t : 'Looks good.');
+        } catch (_) {}
+    }
+
+    // ───────────── send it somewhere ─────────────
+    async function run(intent) {
+        intent = intent || S.intent; if (!INTENTS[intent] || !S.pages.length) return;
+        var note = (($('nxsnap-note') || {}).value || '').trim(), cur = S.cur, go = document.querySelector('#nxsnap .nxsnap-go'), others = (S.others || []).slice();
+        if (go) { go.disabled = true; go.innerHTML = '<i class="ph ph-spinner ph-spin"></i> Preparing…'; }
+        await new Promise(function (r) { setTimeout(r, 20); });
+        var imgs;
+        try { imgs = intent === 'notebook' ? S.pages.map(function (p) { return output(p, 1100, 0.78); }) : S.pages.map(function (p) { return output(p); }); }
+        catch (e) { toast('Couldn\'t prepare the photo — try again.', 'error'); if (go) go.disabled = false; return; }
+        if (typeof trackFeature === 'function') trackFeature('snap_' + intent);
+        close('nav');
+        var pickOne = imgs[cur] || imgs[0];
+        setTimeout(function () {
+            try {
+                if (intent === 'math') {
+                    if (typeof switchTab === 'function') switchTab('math');
+                    mathImageBase64 = pickOne;
+                    var pv = $('image-preview'), pi = $('preview-img'); if (pv && pi) { pi.src = pickOne; pv.classList.remove('hidden'); }
+                    var ti = $('math-text-input'); if (ti && note) ti.value = note;
+                    if (typeof processMathInput === 'function') processMathInput();
+                    var out = $('math-tutorial-output'); if (out && out.scrollIntoView) setTimeout(function () { out.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
+                } else if (intent === 'scan') {
+                    rawScan(); _scanImages = imgs; _scanImage = imgs[0]; _scanExtract();
+                } else if (intent === 'course') {
+                    if (typeof switchTab === 'function') switchTab('teach');
+                    setTimeout(function () { if (window.NxCourse) { NxCourse.openImport(); NxCourse.addFiles(imgs.map(function (u, i) { return toFile(u, 'Photo ' + (i + 1) + '.jpg'); }).concat(others)); } }, 250);
+                } else if (intent === 'writing') {
+                    if (typeof switchTab === 'function') switchTab('english');
+                    setTimeout(function () {
+                        if (typeof setEnglishInputImage === 'function') setEnglishInputImage(pickOne);
+                        var ta = $('english-input'); if (ta) { if (note) ta.value = note; ta.focus(); }
+                        toast('Photo attached — pick a tool (like Grade my essay) to use it.', 'success', 4500);
+                    }, 250);
+                } else if (intent === 'notebook') {
+                    if (typeof switchTab === 'function') switchTab('notebook');
+                    setTimeout(function () {
+                        var nb = $('notebook-area'); if (!nb) { toast('Open the Notebook first.', 'warning'); return; }
+                        imgs.forEach(function (u) { var im = document.createElement('img'); im.src = u; im.alt = 'Photo'; im.style.cssText = 'max-width:100%;border-radius:8px;margin:8px 0;display:block;'; nb.appendChild(im); });
+                        try { localStorage.setItem('user_notes', nb.innerHTML); toast(imgs.length > 1 ? imgs.length + ' photos saved to your Notebook.' : 'Photo saved to your Notebook.', 'success'); }
+                        catch (e) { [].slice.call(nb.querySelectorAll('img')).slice(-imgs.length).forEach(function (im) { im.remove(); }); toast('Your Notebook is full on this device — remove some photos first.', 'error', 6000); }
+                    }, 250);
+                }
+            } catch (e) { toast('Something went wrong: ' + (e.message || e), 'error'); }
+        }, 60);
+    }
+
+    // paste a photo while the sheet is open (computers)
+    document.addEventListener('paste', function (e) {
+        if (!$('nxsnap')) return;
+        var f = [].slice.call((e.clipboardData && e.clipboardData.files) || []).filter(function (x) { return /^image\//.test(x.type); });
+        if (f.length) { e.preventDefault(); addFiles(f); }
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('nxsnap')) { e.stopPropagation(); close(); } }, true);
+    window.addEventListener('popstate', function () { if ($('nxsnap') && S.pushed) { S.pushed = false; close(true); } });
+    window.addEventListener('resize', function () { if (S.step === 'review' && $('nxsnap-stage')) { clearTimeout(S._rz); S._rz = setTimeout(stage, 120); } });
+
+    var rawScan = typeof openScanGuide === 'function' ? openScanGuide : function () {};
+    return { open: open, close: close, back: back, pick: pick, pickAny: pickAny, addFiles: addFiles, removePage: removePage, select: select, rotate: rotate, toggleEnhance: toggleEnhance, resetCrop: resetCrop, next: next, run: run, prepare: prepare, quality: quality, state: S, _rawScan: function () { return rawScan; } };
+})();
+window.NxSnap = NxSnap;
+var _scanImages = null;
+// ── route every photo entry point through NxSnap ──
+window.snapAProblem = function () { NxSnap.open('math'); };
+window.openScanGuide = function () { NxSnap.open('scan'); };
+// The old upload buttons still work, but now shrink phone photos first.
+window.handleImageUpload = function (input) {
+    var f = input && input.files && input.files[0]; if (!f) return;
+    NxSnap.prepare(f).then(function (u) {
+        mathImageBase64 = u;
+        var pv = document.getElementById('image-preview'), pi = document.getElementById('preview-img'); if (pv && pi) { pi.src = u; pv.classList.remove('hidden'); }
+        showToast('Image attached. Type instructions or click Explain Concept.', 'success', 2500);
+    }).catch(function (e) { showToast(e.message, 'error', 6000); });
+};
+window._scanReadFile = function (file) {
+    NxSnap.prepare(file).then(function (u) { _scanImage = u; _scanImages = null; _scanRenderPreview(); }).catch(function (e) { showToast(e.message, 'error', 6000); });
+};
+if (window.NxEng) NxEng.attach = function (input) { var f = input && input.files && input.files[0]; if (!f) return; NxSnap.prepare(f).then(function (u) { if (typeof setEnglishInputImage === 'function') setEnglishInputImage(u); }).catch(function (e) { showToast(e.message, 'error', 6000); }); input.value = ''; };
+
+// ── phone tab bar: Home · Math · Snap · Notes · More ──
+(function () {
+    function build() {
+        if (document.getElementById('nxm-bar')) return;
+        var bar = document.createElement('nav'); bar.id = 'nxm-bar'; bar.className = 'nxm-bar'; bar.setAttribute('aria-label', 'Quick navigation');
+        var tab = function (id, icon, label) { return '<button type="button" data-tab="' + id + '" onclick="switchTab(\'' + id + '\')"><i class="ph ' + icon + '" aria-hidden="true"></i><span>' + label + '</span></button>'; };
+        bar.innerHTML = tab('home', 'ph-house', 'Home') + tab('math', 'ph-function', 'Math')
+            + '<button type="button" class="nxm-snap" onclick="NxSnap.open()" aria-label="Snap a photo of your work"><span class="nxm-snap-in"><i class="ph-fill ph-camera" aria-hidden="true"></i></span><span>Snap</span></button>'
+            + tab('notebook', 'ph-notebook', 'Notes')
+            + '<button type="button" data-more onclick="toggleMobileSidebar()" aria-label="More: all tools and settings"><i class="ph ph-list" aria-hidden="true"></i><span>More</span></button>';
+        document.body.appendChild(bar);
+        // Settings + Help move into the menu on phones (instead of floating over the page)
+        var side = document.querySelector('.sidebar .logo');
+        if (side && !document.getElementById('nxm-side-row')) {
+            var row = document.createElement('div'); row.id = 'nxm-side-row'; row.className = 'nxm-side-row';
+            row.innerHTML = '<button type="button" onclick="toggleMobileSidebar();toggleSettings()"><i class="ph ph-gear"></i> Settings</button><button type="button" onclick="toggleMobileSidebar();openHelpCenter()"><i class="ph ph-question"></i> Help</button>';
+            side.insertAdjacentElement('afterend', row);
+        }
+        mark();
+    }
+    function mark() {
+        var v = document.querySelector('.view.active'), id = v ? v.id.replace(/^view-/, '') : '';
+        document.querySelectorAll('#nxm-bar [data-tab]').forEach(function (b) { var on = b.getAttribute('data-tab') === id; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    }
+    var sw = window.switchTab;
+    if (typeof sw === 'function' && !sw._nxm) { window.switchTab = function () { var r = sw.apply(this, arguments); try { mark(); } catch (_) {} return r; }; window.switchTab._nxm = true; }
+    // hide the bar while typing (the phone keyboard would push it up over the text box)
+    document.addEventListener('focusin', function (e) { var t = e.target; if (t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !/^(button|checkbox|radio|range|file|submit)$/i.test(t.type)) || t.isContentEditable)) document.body.classList.add('nxm-typing'); });
+    document.addEventListener('focusout', function () { setTimeout(function () { var a = document.activeElement; if (!a || !(a.tagName === 'TEXTAREA' || a.tagName === 'INPUT' || a.isContentEditable)) document.body.classList.remove('nxm-typing'); }, 80); });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
+    // keep the home badge on the real version
+    try { var hb = document.getElementById('home-version-badge'); if (hb) hb.textContent = NEXUS_CURRENT_VERSION; } catch (_) {}
+})();
+
+// ── v24.71 — copying from NEXUS pastes CLEAN: no NEXUS font, colors or dark background ──
+document.addEventListener('copy', function (e) {
+    var t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    var sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount || !e.clipboardData) return;
+    try {
+        var box = document.createElement('div');
+        for (var i = 0; i < sel.rangeCount; i++) box.appendChild(sel.getRangeAt(i).cloneContents());
+        box.querySelectorAll('script,style,button,svg,input,select,textarea,i[class*="ph"],.streaming-cursor,.katex-mathml').forEach(function (n) { n.remove(); });
+        box.querySelectorAll('*').forEach(function (el) { [].slice.call(el.attributes).forEach(function (a) { if (!/^(href|colspan|rowspan|src|alt)$/i.test(a.name)) el.removeAttribute(a.name); }); });
+        box.querySelectorAll('font,span').forEach(function (el) { while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el); el.remove(); });
+        e.clipboardData.setData('text/plain', sel.toString());
+        e.clipboardData.setData('text/html', box.innerHTML);
+        e.preventDefault();
+    } catch (_) {}
+});
+
+// ── v24.71 — Auto-fix grammar (the "AI Typing Assistant") On/Off: English Aid button + Settings, kept in sync ──
+window.nxAutofix = {
+    on: function () { try { return localStorage.getItem('typing_assist') === 'true'; } catch (_) { return false; } },
+    set: function (v) {
+        try { localStorage.setItem('typing_assist', v ? 'true' : 'false'); } catch (_) {}
+        var t = document.getElementById('typing-assist-toggle'); if (t) t.checked = !!v;
+        if (typeof setupTypingAssist === 'function') setupTypingAssist();
+        if (!v && typeof typingAssistDebounce !== 'undefined') clearTimeout(typingAssistDebounce);
+        this.sync();
+    },
+    toggle: function () { this.set(!this.on()); if (typeof showToast === 'function') showToast(this.on() ? 'Auto-fix grammar is on — it fixes your writing as you type.' : 'Auto-fix grammar is off.', 'info', 2500); },
+    sync: function () { var b = document.getElementById('nxe-autofix'), on = this.on(); if (!b) return; b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.classList.toggle('on', on); var s = b.querySelector('span'); if (s) s.textContent = 'Auto-fix: ' + (on ? 'On' : 'Off'); }
+};
+document.addEventListener('change', function (e) { if (e.target && e.target.id === 'typing-assist-toggle') nxAutofix.set(e.target.checked); });
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { nxAutofix.sync(); }); else nxAutofix.sync();

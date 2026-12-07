@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <!-- Force HTTPS on the live domain — http breaks login (crypto.subtle), the service worker, and Supabase -->
     <script>
         if (location.protocol === 'http:' && /(^|\.)nexusasc\.com$/.test(location.hostname)) {
@@ -37,7 +37,7 @@
     <meta name="apple-mobile-web-app-title" content="NEXUS">
     <link rel="manifest" href="manifest.json">
     <title>NEXUS &mdash; AI Tutor &amp; Study Companion (Grade 9 through College)</title>
-    <link rel="stylesheet" href="style.css?v=20261206v354">
+    <link rel="stylesheet" href="style.css?v=20261206v355">
     <!-- v17.0 — accessibility pass: keyboard focus rings + reduced-motion support -->
     <style>
         :focus-visible { outline: 2px solid var(--accent, #00CEC9) !important; outline-offset: 2px; border-radius: 4px; }
@@ -1172,7 +1172,7 @@
                             <div style="min-width:0;">
                                 <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
                                     <span style="font-size:1.15rem;background:linear-gradient(135deg,#6C5CE7,#00CEC9);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;font-weight:800;letter-spacing:2px;line-height:1;">NEXUS</span>
-                                    <span style="background:linear-gradient(135deg,#fd79a8,#6c5ce7);color:#fff;font-size:0.7rem;font-weight:700;padding:2px 7px;border-radius:5px;letter-spacing:0.5px;">v19.0</span>
+                                    <span id="home-version-badge" style="background:linear-gradient(135deg,#fd79a8,#6c5ce7);color:#fff;font-size:0.7rem;font-weight:700;padding:2px 7px;border-radius:5px;letter-spacing:0.5px;">v24</span>
                                 </div>
                                 <h1 style="font-size:clamp(1.3rem,2.4vw,1.7rem);margin:0 0 4px;color:#fff;font-weight:800;line-height:1.15;-webkit-text-fill-color:#fff;background:none;"><span class="home-welcome-word">Welcome back</span>, <span id="home-username" style="color:#00ECE6;">Scholar</span></h1>
                                 <p id="home-motivational" style="font-size:0.95rem;color:#c8ccd8;margin:0;line-height:1.5;">Your AI-powered learning hub — pick up where you left off.</p>
@@ -2440,7 +2440,7 @@
                                 <input type="file" id="math-image-upload" accept="image/*" style="display: none;"
                                     onchange="handleImageUpload(this)">
                                 <button class="btn-secondary" style="padding: 8px;"
-                                    onclick="document.getElementById('math-image-upload').click()" title="Upload Image">
+                                    onclick="NxSnap.open('math')" title="Snap or upload a photo" aria-label="Snap or upload a photo of the problem">
                                     <i class="ph ph-image"></i>
                                 </button>
                                 <button class="btn-primary" style="flex: 1; margin: 0;" onclick="processMathInput()">
@@ -2649,6 +2649,7 @@
                                 <input type="file" id="nxe-attach" accept="image/*" hidden onchange="NxEng.attach(this)">
                                 <button type="button" class="nxe-ghost" onclick="document.getElementById('nxe-attach').click()" title="Attach a photo of an assignment or page (or paste one with Ctrl+V)"><i class="ph ph-image"></i> Photo</button>
                                 <button type="button" class="nxe-ghost" onclick="NxEng.clear()" title="Clear the box"><i class="ph ph-eraser"></i> Clear</button>
+                                <button type="button" class="nxe-ghost" id="nxe-autofix" onclick="nxAutofix.toggle()" aria-pressed="false" title="Fix grammar automatically as you type (also in Settings → AI Behavior)"><i class="ph ph-magic-wand"></i> <span>Auto-fix: Off</span></button>
                                 <span id="nxe-in-count" class="nxe-count"></span>
                                 <button type="button" class="nxe-run" onclick="NxEng.run()" title="Ctrl + Enter"><i class="ph ph-sparkle"></i> <span id="nxe-run-label">Write it</span></button>
                             </div>
@@ -3929,7 +3930,7 @@ if __name__ == '__main__':
                         <div class="glass-panel" style="padding:14px;background:rgba(0,0,0,0.2);border-left:3px solid var(--accent);margin-bottom:14px;">
                             <label style="display:flex; align-items:center; gap:12px; color:white; cursor:pointer;">
                                 <input type="checkbox" id="typing-assist-toggle" style="width:20px; height:20px; accent-color:var(--accent);cursor:pointer;">
-                                <div><div style="font-weight:500;">AI Typing Assistant</div><p style="margin:4px 0 0;font-size:0.78rem;color:var(--text-muted);">Auto-correct grammar after 1.5s pause (English module)</p></div>
+                                <div><div style="font-weight:500;">Auto-fix grammar as I type</div><p style="margin:4px 0 0;font-size:0.78rem;color:var(--text-muted);">In English Aid: fixes capitals and spacing as you type, then grammar after a short pause. Turn it off to keep your writing exactly as you type it. (Also an On/Off button under the English Aid text box.)</p></div>
                             </label>
                         </div>
                         <div class="glass-panel" style="padding:18px;margin-bottom:12px;">
@@ -5247,7 +5248,7 @@ if __name__ == '__main__':
         </div>
     </div>
 
-    <script src="script.js?v=20261206v354"></script>
+    <script src="script.js?v=20261206v355"></script>
     <!-- v16.5 — register the PWA service worker (installable + offline) -->
     <script>
         if ('serviceWorker' in navigator) {
