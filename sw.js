@@ -4,7 +4,7 @@
 // v24.72: also receives "Share → NEXUS" from the Android share sheet (manifest
 // share_target): the shared files are kept in the 'nexus-share' cache for the app
 // to pick up, then the app is opened at /?share-target=1.
-const CACHE = 'nexus-v24.73';
+const CACHE = 'nexus-v24.74';
 const SHARE = 'nexus-share';
 
 self.addEventListener('install', function (e) {

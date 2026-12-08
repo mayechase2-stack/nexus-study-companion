@@ -37,7 +37,7 @@
     <meta name="apple-mobile-web-app-title" content="NEXUS">
     <link rel="manifest" href="manifest.json">
     <title>NEXUS &mdash; AI Tutor &amp; Study Companion (Grade 9 through College)</title>
-    <link rel="stylesheet" href="style.css?v=20261207v357">
+    <link rel="stylesheet" href="style.css?v=20261207v358">
     <!-- v17.0 — accessibility pass: keyboard focus rings + reduced-motion support -->
     <style>
         :focus-visible { outline: 2px solid var(--accent, #00CEC9) !important; outline-offset: 2px; border-radius: 4px; }
@@ -2397,9 +2397,11 @@
             <div id="view-math" class="view math-lab sx sx-math">
                 <!-- v24.73 — Math Lab rebuilt in the English Aid style: compact header, problem | solution, tools below -->
                 <header class="sx-head">
+                    <div class="sx-deco" aria-hidden="true"></div>
                     <div class="sx-head-main">
                         <div class="sx-logo" aria-hidden="true">📐</div>
                         <div>
+                            <span class="sx-eyebrow">f(x) · every step shown</span>
                             <h1>Math Lab</h1>
                             <p>Type it, snap it or paste it. Get every step, explained.</p>
                             <button class="nexus-mode-badge" data-mode-badge="1" onclick="cycleDifficultyMode()" title="Study mode — click to switch between Casual and Tutor"></button>
@@ -2684,9 +2686,11 @@
             <div id="view-science" class="view sx sx-sci">
                 <!-- v24.73 — Science Lab rebuilt in the English Aid style (branches + examples rendered by NxSubj) -->
                 <header class="sx-head">
+                    <div class="sx-deco" aria-hidden="true"></div>
                     <div class="sx-head-main">
                         <div class="sx-logo" aria-hidden="true">🧬</div>
                         <div>
+                            <span class="sx-eyebrow">Bio · Chem · Physics · Earth</span>
                             <h1>Science Lab</h1>
                             <p>Biology, chemistry, physics and earth science. Ask a question, solve a problem, or snap a diagram.</p>
                             <button class="nexus-mode-badge" data-mode-badge="1" onclick="cycleDifficultyMode()" title="Study mode — click to switch between Casual and Tutor"></button>
@@ -2752,9 +2756,11 @@
                 <!-- v24.73 — Social Studies rebuilt in the English Aid style: one search workspace, six kinds of lookup
                      (tool strip, examples and results rendered by NxSubj; searchSocial() still does the work). -->
                 <header id="social-header" class="sx-head">
+                    <div class="sx-deco" aria-hidden="true"></div>
                     <div class="sx-head-main">
                         <div id="social-header-emoji" class="sx-logo" aria-hidden="true">🌍</div>
                         <div>
+                            <span class="sx-eyebrow">The archive · 3000 BCE to today</span>
                             <h1 id="social-header-title">Social Studies</h1>
                             <p id="social-header-tagline">People, wars, eras, civilizations, documents and places, with the dates that matter.</p>
                             <button class="nexus-mode-badge" data-mode-badge="1" onclick="cycleDifficultyMode()" title="Study mode — click to switch between Casual and Tutor"></button>
@@ -4982,7 +4988,7 @@ if __name__ == '__main__':
         </div>
     </div>
 
-    <script src="script.js?v=20261207v357"></script>
+    <script src="script.js?v=20261207v358"></script>
     <!-- v16.5 — register the PWA service worker (installable + offline) -->
     <script>
         if ('serviceWorker' in navigator) {

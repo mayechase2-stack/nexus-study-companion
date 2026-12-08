@@ -10995,16 +10995,16 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.73';
+const NEXUS_CURRENT_VERSION = 'v24.74';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
 // next visit until the user opens that tab.
 const FEATURE_VERSIONS = {
-    math:            'v24.73', // Math Lab rebuilt
-    science:         'v24.73', // Science Lab rebuilt
+    math:            'v24.74', // Math Lab glow-up (graph paper + real calculator)
+    science:         'v24.74', // Science Lab glow-up (periodic-table branches)
     english:         'v15.0', // Debate Practice mode added
-    social:          'v24.73', // Social Studies rebuilt
+    social:          'v24.74', // Social Studies glow-up (archive + era timeline)
     notebook:        'v12.4',
     shop:            'v15.0', // Pixel Art cursor pack added
     inventory:       'v12.4',
@@ -17666,7 +17666,7 @@ function applySocialEraTheme(era) {
     if (!t) return;
     const header = document.getElementById('social-header');
     if (header) {
-        header.style.background = t.headerBg;
+        header.style.setProperty('--era-tint', t.headerBg);   // v24.74 — a tint over the solid header (keeps it readable on light wallpapers)
         header.style.borderColor = t.headerBorder;
     }
     const emoji = document.getElementById('social-header-emoji');
@@ -26590,6 +26590,18 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // AUTO-UPDATING UPDATES TAB
 // ============================================
 const UPDATE_LOG = [
+    {
+        version: 'v24.74',
+        date: 'December 7, 2026',
+        tag: 'EACH SUBJECT GETS ITS OWN LOOK',
+        tagColor: '#00cec9',
+        changes: [
+            'MATH LAB — Graph-paper header and problem box with a math font, and the calculator now looks and feels like a real one: a glowing display and keys that press down.',
+            'SCIENCE LAB — The branches are now periodic-table tiles (Sc, Bi, Ch, Ph, Es). Picking one recolors the whole lab: green for Biology, purple for Chemistry, blue for Physics, amber for Earth & Space. Lab buttons fill up like a test tube when you point at them.',
+            'SOCIAL STUDIES — Styled like an archive: classic serif headings, the "Did you know?" fact on a museum-style placard, lookups as index cards, and a real timeline for jumping between eras.',
+            'All three headers are solid now, so they stay easy to read on light wallpapers.',
+        ]
+    },
     {
         version: 'v24.73',
         date: 'December 7, 2026',
@@ -41057,10 +41069,13 @@ var NxSubj = (function () {
         if (!SCI[b]) b = 'all';
         S.sci = b; set('nx_sci_branch', b);
         var d = SCI[b], strip = $('sxs-branches');
+        // v24.74 — branches are periodic-table tiles, and the picked branch recolors the whole lab
+        var EL = { all: ['1', 'Sc'], bio: ['2', 'Bi'], chem: ['3', 'Ch'], phys: ['4', 'Ph'], earth: ['5', 'Es'] };
+        var view = $('view-science'); if (view) view.setAttribute('data-branch', b);
         if (strip) strip.innerHTML = Object.keys(SCI).map(function (k) {
             var it = SCI[k], on = k === b;
-            return '<button type="button" role="tab" aria-selected="' + on + '" class="sx-tool' + (on ? ' on' : '') + '" onclick="NxSubj.sci(\'' + k + '\')"><i class="ph ' + it.icon + '"></i><span>' + E(it.label) + '</span></button>';
-        }).join('') + '<button type="button" class="sx-tool act" onclick="openSimulations()" title="Interactive physics simulations"><i class="ph ph-play-circle"></i><span>Simulations</span></button>';
+            return '<button type="button" role="tab" aria-selected="' + on + '" aria-label="' + E(it.label) + '" data-b="' + k + '" class="sx-tool sx-el' + (on ? ' on' : '') + '" onclick="NxSubj.sci(\'' + k + '\')"><small class="sx-el-n" aria-hidden="true">' + EL[k][0] + '</small><b aria-hidden="true">' + EL[k][1] + '</b><span>' + E(it.label) + '</span></button>';
+        }).join('') + '<button type="button" data-b="sim" class="sx-tool sx-el act" onclick="openSimulations()" title="Interactive physics simulations" aria-label="Simulations"><small class="sx-el-n" aria-hidden="true">6</small><i class="ph ph-play-circle sx-el-m" aria-hidden="true"></i><b aria-hidden="true">Si</b><span>Simulations</span></button>';
         var desc = $('sxs-desc'); if (desc) desc.textContent = d.desc;
         var ta = $('science-input'); if (ta) ta.placeholder = d.ph;
         var tr = $('sxs-try'); if (tr) tr.innerHTML = '<span>Try</span>' + d.tries.map(function (t) { return '<button type="button" onclick="NxSubj.ex(\'science\',\'' + A(t[1]) + '\')">' + E(t[0]) + '</button>'; }).join('');
@@ -41110,11 +41125,11 @@ var NxSubj = (function () {
         if (!d.eras) resetEra();
     }
     function resetEra() {   // leaving Events & eras: the header goes back from "Medieval Era" etc. to normal
-        var hd = $('social-header'); if (hd) { hd.style.background = ''; hd.style.borderColor = ''; }
+        var hd = $('social-header'); if (hd) { hd.style.background = ''; hd.style.borderColor = ''; hd.style.removeProperty('--era-tint'); }
         var em = $('social-header-emoji'); if (em) em.textContent = '🌍';
         var ti = $('social-header-title'); if (ti) ti.textContent = 'Social Studies';
         var tg = $('social-header-tagline'); if (tg) tg.textContent = 'People, wars, eras, civilizations, documents and places, with the dates that matter.';
-        [].slice.call(document.querySelectorAll('.social-era-chip')).forEach(function (c) { c.style.outline = 'none'; });
+        [].slice.call(document.querySelectorAll('.social-era-chip')).forEach(function (c) { c.style.outline = 'none'; c.classList.remove('on'); });
     }
     function histGo(v) {
         var d = HIST[S.hist], q = $('sxh-q');
@@ -41128,6 +41143,7 @@ var NxSubj = (function () {
     }
     function era(e) {
         if (typeof socialEraPreset === 'function') socialEraPreset(e);
+        [].slice.call(document.querySelectorAll('.social-era-chip')).forEach(function (c) { c.classList.toggle('on', c.getAttribute('data-era') === e); });   // v24.74 — lights up the dot on the timeline
         var q = $('sxh-q'), hid = $('social-timing-search'); if (q && hid) q.value = hid.value;
         showOut('social-timing-output');
     }
