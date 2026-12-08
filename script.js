@@ -546,7 +546,7 @@ window._nexusCareModal = _nexusCareModal;
 // flashcards, notes, practice results, settings) — never these. They are skipped on upload, skipped on
 // download, and stripped from the cloud copy on every sync (removes what older versions uploaded).
 // Keep this list in sync with supabase/migrations/0012_strip_personal_sync.sql and privacy.html.
-const _NX_PRIVATE_KEYS = ['nexus_device_session_id', 'nx_course_sync', 'nx_sent_batches', 'nx_model_override', 'nx_reasoning_effort', 'nxlab_', 'nxflab_', 'user_dob_', 'auth_email', 'parental_consent_', 'pending_receipt_email', 'emailjs_', 'openai_api_key',
+const _NX_PRIVATE_KEYS = ['nexus_device_session_id', 'nx_course_sync', 'nx_sent_batches', 'nx_math_tool', 'nx_math_scratch', 'nx_sci_branch', 'nx_hist_tab', 'nx_model_override', 'nx_reasoning_effort', 'nxlab_', 'nxflab_', 'user_dob_', 'auth_email', 'parental_consent_', 'pending_receipt_email', 'emailjs_', 'openai_api_key',
     'user_history', 'recent_activities', 'tutor_session', 'teaching_board_session', 'teaching_board_archive',
     'companion_memory', 'companion_chat', 'nexus_mem_turns', 'nexus_profile_mem', 'companion_linked_session',
     'user_profile_pic', 'profile_bio', 'nexus_error_log', 'lib_shelf', 'nexus_classes', 'nexus_active_class', 'quick_note_draft', 'scan_',
@@ -10995,16 +10995,16 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.72';
+const NEXUS_CURRENT_VERSION = 'v24.73';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
 // next visit until the user opens that tab.
 const FEATURE_VERSIONS = {
-    math:            'v12.3',
-    science:         'v12.3',
+    math:            'v24.73', // Math Lab rebuilt
+    science:         'v24.73', // Science Lab rebuilt
     english:         'v15.0', // Debate Practice mode added
-    social:          'v12.3',
+    social:          'v24.73', // Social Studies rebuilt
     notebook:        'v12.4',
     shop:            'v15.0', // Pixel Art cursor pack added
     inventory:       'v12.4',
@@ -26591,6 +26591,19 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // ============================================
 const UPDATE_LOG = [
     {
+        version: 'v24.73',
+        date: 'December 7, 2026',
+        tag: 'MATH · SCIENCE · HISTORY REBUILT',
+        tagColor: '#6C5CE7',
+        changes: [
+            'MATH LAB, REBUILT — Same clean layout as English Aid: your problem on the left, the solution on the right. Snap a photo, try an example, then Copy the answer or Save it to your Notebook. Calculator and Scratchpad sit below, with Graph it, Formulas, Check my work and the Ruler one tap away. Your scratchpad is now kept between visits.',
+            'SCIENCE LAB, REBUILT — Pick a branch (Biology, Chemistry, Physics or Earth & Space) for examples that fit it, plus "Try it yourself" virtual labs and simulations for that branch. You can now snap a photo of a science question or diagram, and Snap has a new "Explain this science question" option.',
+            'SOCIAL STUDIES, REBUILT — People, Wars, Events & Eras, Civilizations, Documents and Places now share one search box. Each keeps its last result when you switch, Events & Eras has era shortcuts, and Copy / Save to Notebook work on every answer.',
+            'On phones, all three stack into one column and jump to the answer as soon as it starts.',
+            'Fixed: pressing Enter in Science Lab did nothing. It now sends your question, like in Math Lab (Shift + Enter for a new line).',
+        ]
+    },
+    {
         version: 'v24.72',
         date: 'December 6, 2026',
         tag: 'YOUR STUFF ON EVERY DEVICE',
@@ -32946,7 +32959,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // v10.7 — wire Enter-submit on long-form textareas
     setTimeout(() => {
         bindEnterSubmit('math-text-input',     () => typeof processMathInput === 'function' && processMathInput());
-        bindEnterSubmit('science-input',       () => typeof processScienceInput === 'function' && processScienceInput());
+        bindEnterSubmit('science-input',       () => typeof solveScience === 'function' && solveScience());   // v24.73 — was a missing function, so Enter did nothing
         bindEnterSubmit('english-prompt-input',() => typeof processEnglishPrompt === 'function' && processEnglishPrompt());
         bindEnterSubmit('eng-gen-prompt-input', () => typeof generateEnglishGenPrompt === 'function' && generateEnglishGenPrompt());
     }, 600);
@@ -40276,6 +40289,7 @@ var NxSnap = (function () {
     var canvas = function (w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; };
     var INTENTS = {
         math: { icon: 'ph-function', title: 'Solve it step by step', sub: 'Math Lab explains how to solve it, one step at a time.', go: 'Solve it', one: true, note: true },
+        science: { icon: 'ph-atom', title: 'Explain this science question', sub: 'Science Lab reads the question or diagram and explains it.', go: 'Explain it', one: true, note: true },
         scan: { icon: 'ph-footprints', title: 'Walk me through every problem', sub: 'Finds each question on the page and guides you through them one by one.', go: 'Find the problems' },
         course: { icon: 'ph-books', title: 'Make notes & a course', sub: 'Turns photos of notes, slides or a study guide into lessons, flashcards and quizzes.', go: 'Build a course' },
         writing: { icon: 'ph-pen-nib', title: 'Help with writing or reading', sub: 'Essay feedback, a writing prompt or a reading passage, in English Aid.', go: 'Open in English Aid', one: true, note: true },
@@ -40508,7 +40522,7 @@ var NxSnap = (function () {
     }
     function noteField() {
         if (!S.intent || !INTENTS[S.intent].note) return '';
-        var ph = S.intent === 'math' ? 'Optional: "just #4", "check my answer: x = 5"…' : 'Optional: "grade my essay", "what\'s the main idea?"…';
+        var ph = S.intent === 'math' ? 'Optional: "just #4", "check my answer: x = 5"…' : S.intent === 'science' ? 'Optional: "just question 3", "label the diagram"…' : 'Optional: "grade my essay", "what\'s the main idea?"…';
         return '<label class="nxsnap-note"><span class="nxsnap-sr">Add a note for NEXUS</span><input id="nxsnap-note" maxlength="300" placeholder="' + E(ph) + '" enterkeyhint="go" onkeydown="if(event.key===\'Enter\'){event.preventDefault();NxSnap.run();}"></label>';
     }
     function next() { S.step = 'send'; draw(); }
@@ -40600,6 +40614,12 @@ var NxSnap = (function () {
                     var ti = $('math-text-input'); if (ti && note) ti.value = note;
                     if (typeof processMathInput === 'function') processMathInput();
                     var out = $('math-tutorial-output'); if (out && out.scrollIntoView) setTimeout(function () { out.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
+                } else if (intent === 'science') {   // v24.73
+                    if (typeof switchTab === 'function') switchTab('science');
+                    scienceImageBase64 = pickOne;
+                    var sv = $('science-image-preview'), si = $('science-preview-img'); if (sv && si) { si.src = pickOne; sv.classList.remove('hidden'); }
+                    var st = $('science-input'); if (st && note) st.value = note;
+                    if (typeof solveScience === 'function') solveScience();
                 } else if (intent === 'scan') {
                     rawScan(); _scanImages = imgs; _scanImage = imgs[0]; _scanExtract();
                 } else if (intent === 'course') {
@@ -40915,3 +40935,225 @@ var NxSync = (function () {
     return { on: on, pushCourse: pushCourse, deleteCourse: deleteCourse, pullCourses: pullCourses, toggleHTML: toggleHTML, toggle: toggle, sendPhotos: sendPhotos, checkInbox: checkInbox, openInbox: openInbox, later: later, state: S };
 })();
 window.NxSync = NxSync;
+
+// ════════════════════════════════════════════════════════════════════
+// v24.73 — NxSubj: Math Lab, Science Lab and Social Studies rebuilt in the
+// English Aid style. Pure UI: the answers still come from processMathInput(),
+// solveScience() and searchSocial() (with all their accuracy checks), this
+// just drives the new layout — science branches + examples + labs, the six
+// Social Studies lookups in one workspace, Copy / Save to Notebook, and on
+// phones it scrolls to the answer once it starts.
+// ════════════════════════════════════════════════════════════════════
+var NxSubj = (function () {
+    var $ = function (id) { return document.getElementById(id); };
+    var E = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var A = function (s) { return E(String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/'/g, "\\'")); };   // JS-escape, then HTML-escape: safe inside onclick="...('…')"
+    var get = function (k, d) { try { return localStorage.getItem(k) || d; } catch (_) { return d; } };
+    var set = function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} };
+    var toast = function (m, t, ms) { if (typeof showToast === 'function') showToast(m, t || 'info', ms || 3000); };
+    var S = { sci: 'all', hist: 'character' };
+
+    // ───────── shared ─────────
+    function ins(id, txt) { var el = $(id); if (!el) return; if (typeof _nxInsertAt === 'function') _nxInsertAt(el, txt, /\(\)$|\|\|$/.test(txt) ? 1 : 0); else { el.value += txt; el.focus(); } }
+    function narrow() { try { return innerWidth <= 900; } catch (_) { return false; } }
+    function showOut(id) {   // phones: bring the answer card into view once a request starts
+        var el = $(id); if (!el || !narrow() || el.querySelector('.sx-empty')) return;
+        var card = el.closest('.sx-out') || el;
+        setTimeout(function () { try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {} }, 80);
+    }
+    function textOf(el) {   // readable text of an answer, without its buttons/inputs
+        var c = el.cloneNode(true);
+        [].slice.call(c.querySelectorAll('button, textarea, input, select, script, style, .tutor-answer-box, .sx-empty, [data-nx-nocopy]')).forEach(function (x) { x.remove(); });
+        [].slice.call(c.querySelectorAll('details')).forEach(function (d) { d.open = true; });
+        c.style.cssText = 'position:fixed;left:-99999px;top:0;width:700px;white-space:normal;';
+        document.body.appendChild(c);
+        var t = (c.innerText || c.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+        c.remove();
+        return t;
+    }
+    function copy(id) {
+        var el = $(id), t = el ? textOf(el) : '';
+        if (t.length < 3) { toast('Nothing to copy yet — ask something first.', 'info'); return; }
+        var done = function () { toast('Copied.', 'success', 1800); };
+        try { navigator.clipboard.writeText(t).then(done, function () { fallback(t) ? done() : toast('Couldn\'t copy — select the text and copy it instead.', 'error'); }); }
+        catch (_) { fallback(t) ? done() : toast('Couldn\'t copy — select the text and copy it instead.', 'error'); }
+    }
+    function fallback(t) { try { var ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;left:-9999px;'; document.body.appendChild(ta); ta.select(); var ok = document.execCommand('copy'); ta.remove(); return ok; } catch (_) { return false; } }
+    function toNotes(id, subject) {
+        var el = $(id), t = el ? textOf(el) : '';
+        if (t.length < 3) { toast('Nothing to save yet — ask something first.', 'info'); return; }
+        var nb = $('notebook-area'); if (!nb) { toast('Open the Notebook once first, then try again.', 'warning'); return; }
+        var q = '';
+        if (subject === 'Math') q = ($('math-text-input') || {}).value || '';
+        else if (subject === 'Science') q = ($('science-input') || {}).value || '';
+        else q = ($('sxh-q') || {}).value || '';
+        var when = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+        var block = document.createElement('div');
+        block.innerHTML = '<h3>' + E(subject) + (q.trim() ? ': ' + E(q.trim().slice(0, 120)) : '') + '</h3>'
+            + '<p><em>' + E(when) + '</em></p>'
+            + t.slice(0, 12000).split(/\n{2,}/).map(function (p) { return '<p>' + E(p).replace(/\n/g, '<br>') + '</p>'; }).join('')
+            + '<hr>';
+        nb.appendChild(block);
+        try { localStorage.setItem('user_notes', nb.innerHTML); toast('Saved to your Notebook.', 'success'); }
+        catch (e) { block.remove(); toast('Your Notebook is full on this device — delete some notes first.', 'error', 6000); }
+    }
+
+    // ───────── Math Lab ─────────
+    function clearImg(kind) {
+        if (kind === 'math') {
+            try { mathImageBase64 = null; } catch (_) {}
+            var pv = $('image-preview'), pi = $('preview-img'); if (pv) pv.classList.add('hidden'); if (pi) pi.removeAttribute('src');
+        } else if (typeof clearScienceImage === 'function') clearScienceImage();
+    }
+    function clear(kind) {
+        var ta = $(kind === 'math' ? 'math-text-input' : 'science-input');
+        if (ta) { ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); }
+        clearImg(kind);
+    }
+    function ex(kind, text) {
+        var ta = $(kind === 'math' ? 'math-text-input' : 'science-input'); if (!ta) return;
+        clearImg(kind);
+        ta.value = text; ta.dispatchEvent(new Event('input', { bubbles: true }));
+        if (kind === 'math') { if (typeof processMathInput === 'function') processMathInput(); }
+        else if (typeof solveScience === 'function') solveScience();
+    }
+    function mtool(name) {
+        if (name !== 'pad') name = 'calc';
+        set('nx_math_tool', name);
+        [].slice.call(document.querySelectorAll('#view-math .sx-seg [data-mt]')).forEach(function (b) { var on = b.getAttribute('data-mt') === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+        var c = $('sxm-calc'), p = $('sxm-pad'); if (c) c.hidden = name !== 'calc'; if (p) p.hidden = name !== 'pad';
+    }
+    function check(kind) {
+        var q = (($(kind === 'math' ? 'math-text-input' : 'science-input') || {}).value || '').trim();
+        if (typeof openDiagnose === 'function') openDiagnose(q);
+    }
+
+    // ───────── Science Lab ─────────
+    var LAB = function (exp) { return 'NxSubj.lab(\'' + exp + '\')'; };
+    var SIM = function (s) { return 'openSimulations(\'' + s + '\')'; };
+    var SCI = {
+        all: { icon: 'ph-atom', label: 'Any topic', desc: 'Any science question: a topic to understand, a problem to solve, or a diagram to explain.',
+            ph: 'e.g. How does photosynthesis work?\nA 2 kg ball is dropped from 5 m. How fast is it going when it lands?\nOr paste a picture of a diagram (Ctrl+V)',
+            tries: [['Photosynthesis', 'Explain how photosynthesis works, step by step'], ['Newton\'s laws', 'Explain Newton\'s three laws of motion with everyday examples'], ['Water cycle', 'Explain the water cycle'], ['Periodic table trends', 'Explain the main trends in the periodic table']],
+            labs: [['ph-clock-clockwise', 'Pendulum', 'Live simulation', SIM('pendulum')], ['ph-paper-plane-tilt', 'Projectile', 'Live simulation', SIM('projectile')], ['ph-drop', 'pH indicator', 'Virtual lab', LAB('phbalance')], ['ph-dna', 'Punnett square', 'Virtual lab', LAB('genetics')]] },
+        bio: { icon: 'ph-dna', label: 'Biology', desc: 'Cells, genetics, the human body, ecosystems and evolution.',
+            ph: 'e.g. What is the difference between mitosis and meiosis?\nOr snap a labelled diagram of a cell',
+            tries: [['DNA replication', 'How does DNA replication work?'], ['Mitosis vs meiosis', 'What is the difference between mitosis and meiosis?'], ['Parts of a cell', 'What does each main part of an animal cell do?'], ['Natural selection', 'How does natural selection work? Give an example.']],
+            labs: [['ph-drop-half', 'Osmosis', 'Cell + solution', LAB('osmosis')], ['ph-plant', 'Photosynthesis', 'Light + CO₂ rate', LAB('photosynthesis')], ['ph-dna', 'Punnett square', 'Inheritance odds', LAB('genetics')]] },
+        chem: { icon: 'ph-flask', label: 'Chemistry', desc: 'Atoms, bonding, reactions, moles, acids and bases. Problems are worked out with units.',
+            ph: 'e.g. Balance: Fe + O₂ → Fe₂O₃\nHow many moles are in 36 g of water?',
+            tries: [['Balance an equation', 'Balance this chemical equation: Fe + O₂ → Fe₂O₃'], ['Grams to moles', 'How many moles are in 36 g of water (H₂O)?'], ['Ionic vs covalent', 'What is the difference between ionic and covalent bonds?'], ['Acids and bases', 'What makes something an acid or a base? Explain pH.']],
+            labs: [['ph-drop', 'pH indicator', 'Acid + base color', LAB('phbalance')], ['ph-flask', 'Mix reagents', 'Chemical reactions', LAB('mixing')], ['ph-eyedropper', 'Titration', 'Find a concentration', LAB('titration')]] },
+        phys: { icon: 'ph-lightning', label: 'Physics', desc: 'Motion, forces, energy, waves and electricity. Problems are worked out with units.',
+            ph: 'e.g. A car speeds up from 0 to 20 m/s in 5 s. What is its acceleration?\nA 9 V battery is connected to a 3 Ω resistor. What is the current?',
+            tries: [['Acceleration', 'A car speeds up from 0 to 20 m/s in 5 seconds. What is its acceleration?'], ['Ohm\'s law', 'A 9 V battery is connected to a 3 Ω resistor. What is the current?'], ['Kinetic vs potential', 'Explain kinetic and potential energy with an example'], ['Falling objects', 'Why do a heavy ball and a light ball fall at the same rate (ignoring air)?']],
+            labs: [['ph-clock-clockwise', 'Pendulum', 'Live simulation', SIM('pendulum')], ['ph-paper-plane-tilt', 'Projectile', 'Live simulation', SIM('projectile')], ['ph-lightning', 'Circuit', 'Live simulation', SIM('circuit')], ['ph-parachute', 'Free fall', 'Air resistance', LAB('freefall')]] },
+        earth: { icon: 'ph-globe-hemisphere-west', label: 'Earth & space', desc: 'Weather, rocks, plate tectonics, the solar system and beyond.',
+            ph: 'e.g. What causes the seasons?\nHow do earthquakes happen?',
+            tries: [['Seasons', 'What causes the seasons on Earth?'], ['Earthquakes', 'How do plate tectonics cause earthquakes?'], ['Rock cycle', 'Explain the rock cycle'], ['Moon phases', 'Why does the Moon have phases?']],
+            labs: [] }
+    };
+    function sci(b) {
+        if (!SCI[b]) b = 'all';
+        S.sci = b; set('nx_sci_branch', b);
+        var d = SCI[b], strip = $('sxs-branches');
+        if (strip) strip.innerHTML = Object.keys(SCI).map(function (k) {
+            var it = SCI[k], on = k === b;
+            return '<button type="button" role="tab" aria-selected="' + on + '" class="sx-tool' + (on ? ' on' : '') + '" onclick="NxSubj.sci(\'' + k + '\')"><i class="ph ' + it.icon + '"></i><span>' + E(it.label) + '</span></button>';
+        }).join('') + '<button type="button" class="sx-tool act" onclick="openSimulations()" title="Interactive physics simulations"><i class="ph ph-play-circle"></i><span>Simulations</span></button>';
+        var desc = $('sxs-desc'); if (desc) desc.textContent = d.desc;
+        var ta = $('science-input'); if (ta) ta.placeholder = d.ph;
+        var tr = $('sxs-try'); if (tr) tr.innerHTML = '<span>Try</span>' + d.tries.map(function (t) { return '<button type="button" onclick="NxSubj.ex(\'science\',\'' + A(t[1]) + '\')">' + E(t[0]) + '</button>'; }).join('');
+        var lab = $('sxs-lab'), list = $('sxs-labs');
+        if (lab) lab.hidden = !d.labs.length;
+        if (list) list.innerHTML = d.labs.map(function (l) { return '<button type="button" class="sx-lab" onclick="' + l[3] + '"><i class="ph ' + l[0] + '"></i><span><b>' + E(l[1]) + '</b><small>' + E(l[2]) + '</small></span></button>'; }).join('');
+    }
+    function lab(exp) {
+        if (typeof openScienceSimulator === 'function') openScienceSimulator();
+        setTimeout(function () { if (typeof runExperiment === 'function') runExperiment(exp); }, 30);
+    }
+
+    // ───────── Social Studies ─────────
+    var HIST = {
+        character: { icon: 'ph-user-circle', label: 'People', title: 'Historical figures', desc: 'Who they were, what they did, and why they still matter.', ph: 'Search a person, e.g. Abraham Lincoln or Marie Curie', input: 'social-char-search', out: 'social-char-output',
+            tries: ['Julius Caesar', 'Joan of Arc', 'Martin Luther King Jr.', 'Queen Elizabeth I', 'Napoleon Bonaparte', 'Harriet Tubman'] },
+        war: { icon: 'ph-sword', label: 'Wars', title: 'Wars & battles', desc: 'Causes, who fought, turning points and what changed afterwards.', ph: 'Search a war or battle, e.g. World War II', input: 'social-war-search', out: 'social-war-output',
+            tries: ['World War I', 'World War II', 'American Civil War', 'American Revolution', 'Battle of Thermopylae', 'D-Day'] },
+        timing: { icon: 'ph-clock-clockwise', label: 'Events & eras', title: 'Events & eras', desc: 'A timeline of what happened, in order, with the dates that matter.', ph: 'Search an event or era, e.g. the Industrial Revolution', input: 'social-timing-search', out: 'social-timing-output', eras: true,
+            tries: ['Industrial Revolution', 'Renaissance', 'French Revolution', 'Moon landing 1969', 'Fall of the Berlin Wall', 'Civil Rights Movement'] },
+        civ: { icon: 'ph-buildings', label: 'Civilizations', title: 'Civilizations & cultures', desc: 'Empires and peoples: where they lived, how they ruled, what they left behind.', ph: 'Search a civilization, e.g. the Roman Empire', input: 'social-civ-search', out: 'social-civ-output',
+            tries: ['Roman Empire', 'Ancient Egypt', 'Mesopotamia', 'Maya civilization', 'Mali Empire', 'Han Dynasty China', 'Mongol Empire', 'Ottoman Empire'] },
+        docs: { icon: 'ph-scroll', label: 'Documents', title: 'Documents & speeches', desc: 'Who wrote it, who it was for, what it says and why it mattered.', ph: 'Search a document or speech, e.g. the Magna Carta', input: 'social-docs-search', out: 'social-docs-output',
+            tries: ['Declaration of Independence', 'US Constitution', 'Bill of Rights', 'Magna Carta', 'Gettysburg Address', 'I Have a Dream speech', 'Emancipation Proclamation'] },
+        region: { icon: 'ph-globe-hemisphere-west', label: 'Places', title: 'Countries & regions', desc: 'History, government, economy and culture of any place, past or present.', ph: 'Search a place, e.g. Brazil or Ancient Greece', input: 'social-region-search', out: 'social-region-output',
+            tries: ['United States', 'Japan', 'India', 'Brazil', 'Egypt', 'South Africa', 'Mexico', 'Ancient Greece'] }
+    };
+    function histEmpty(k) {
+        var d = HIST[k], o = $(d.out); if (!o || o.innerHTML.trim()) return;
+        o.innerHTML = '<div class="sx-empty"><i class="ph ' + d.icon + '"></i><div>Look up ' + E(d.title.toLowerCase()) + '</div><small>Key facts first, a short snapshot, then a deep dive you can open if you want more. Wikipedia pictures are added when there are some.</small></div>';
+    }
+    function hist(t) {
+        if (!HIST[t]) t = 'character';
+        S.hist = t; set('nx_hist_tab', t);
+        var d = HIST[t], strip = $('sxh-tools');
+        if (strip) strip.innerHTML = Object.keys(HIST).map(function (k) {
+            var it = HIST[k], on = k === t;
+            return '<button type="button" role="tab" aria-selected="' + on + '" aria-controls="' + it.out + '" class="sx-tool' + (on ? ' on' : '') + '" onclick="NxSubj.hist(\'' + k + '\')"><i class="ph ' + it.icon + '"></i><span>' + E(it.label) + '</span></button>';
+        }).join('');
+        var h = $('sxh-title'); if (h) h.innerHTML = '<i class="ph ' + d.icon + '"></i> ' + E(d.title);
+        var p = $('sxh-desc'); if (p) p.textContent = d.desc;
+        var q = $('sxh-q'); if (q) { q.placeholder = d.ph; q.value = ($(d.input) || {}).value || ''; }
+        var er = $('sxh-eras'); if (er) er.hidden = !d.eras;
+        var tr = $('sxh-try'); if (tr) tr.innerHTML = '<span>Popular</span>' + d.tries.map(function (x) { return '<button type="button" onclick="NxSubj.histGo(\'' + A(x) + '\')">' + E(x) + '</button>'; }).join('');
+        Object.keys(HIST).forEach(function (k) { histEmpty(k); var o = $(HIST[k].out); if (o) o.classList.toggle('on', k === t); });
+        var ot = $('sxh-out-title'); if (ot) ot.innerHTML = '<i class="ph ' + d.icon + '"></i> ' + E(d.title);
+        if (!d.eras) resetEra();
+    }
+    function resetEra() {   // leaving Events & eras: the header goes back from "Medieval Era" etc. to normal
+        var hd = $('social-header'); if (hd) { hd.style.background = ''; hd.style.borderColor = ''; }
+        var em = $('social-header-emoji'); if (em) em.textContent = '🌍';
+        var ti = $('social-header-title'); if (ti) ti.textContent = 'Social Studies';
+        var tg = $('social-header-tagline'); if (tg) tg.textContent = 'People, wars, eras, civilizations, documents and places, with the dates that matter.';
+        [].slice.call(document.querySelectorAll('.social-era-chip')).forEach(function (c) { c.style.outline = 'none'; });
+    }
+    function histGo(v) {
+        var d = HIST[S.hist], q = $('sxh-q');
+        v = String(v != null ? v : (q ? q.value : '')).trim();
+        if (!v) { toast('Type something to look up first.', 'warning'); if (q) q.focus(); return; }
+        if (q) q.value = v;
+        var hid = $(d.input); if (hid) hid.value = v;
+        if (typeof searchSocial !== 'function') return;
+        if (S.hist === 'region') searchSocial('region', v); else searchSocial(S.hist);
+        showOut(d.out);
+    }
+    function era(e) {
+        if (typeof socialEraPreset === 'function') socialEraPreset(e);
+        var q = $('sxh-q'), hid = $('social-timing-search'); if (q && hid) q.value = hid.value;
+        showOut('social-timing-output');
+    }
+
+    // ───────── wiring ─────────
+    window.switchSocialTab = function (tab) { hist(tab === 'region' ? 'region' : tab); };   // older code (era presets, shortcuts) still works
+    function wrap(name, outId) {   // after the real function starts, scroll to the answer on phones
+        var fn = window[name]; if (typeof fn !== 'function' || fn._sx) return;
+        var w = function () { var r = fn.apply(this, arguments); showOut(outId); return r; };
+        w._sx = true; window[name] = w;
+    }
+    function init() {
+        wrap('processMathInput', 'math-tutorial-output');
+        wrap('solveScience', 'science-output');
+        mtool(get('nx_math_tool', 'calc'));
+        sci(get('nx_sci_branch', 'all'));
+        hist(get('nx_hist_tab', 'character'));
+        // the scratchpad is kept on this device between visits
+        var pad = $('math-scratchpad');
+        if (pad && !pad._sxSaved) {
+            pad._sxSaved = true; pad.value = pad.value || get('nx_math_scratch', '');
+            var t; pad.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { set('nx_math_scratch', pad.value.slice(0, 20000)); }, 400); });
+        }
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+
+    return { ins: ins, copy: copy, toNotes: toNotes, clear: clear, clearImg: clearImg, ex: ex, mtool: mtool, check: check, sci: sci, lab: lab, hist: hist, histGo: histGo, era: era, histOut: function () { return HIST[S.hist].out; }, state: S };
+})();
+window.NxSubj = NxSubj;

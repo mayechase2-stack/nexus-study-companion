@@ -37,7 +37,7 @@
     <meta name="apple-mobile-web-app-title" content="NEXUS">
     <link rel="manifest" href="manifest.json">
     <title>NEXUS &mdash; AI Tutor &amp; Study Companion (Grade 9 through College)</title>
-    <link rel="stylesheet" href="style.css?v=20261206v356">
+    <link rel="stylesheet" href="style.css?v=20261207v357">
     <!-- v17.0 — accessibility pass: keyboard focus rings + reduced-motion support -->
     <style>
         :focus-visible { outline: 2px solid var(--accent, #00CEC9) !important; outline-offset: 2px; border-radius: 4px; }
@@ -2394,150 +2394,140 @@
             </div>
 
             <!-- Math View -->
-            <div id="view-math" class="view math-lab">
-                <header style="background:linear-gradient(135deg, rgba(108,92,231,0.1), rgba(0,206,201,0.1));padding:24px;border-radius:12px;margin-bottom:20px;border:1px solid rgba(108,92,231,0.3);">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                        <div style="display:flex;align-items:center;gap:12px;">
-                            <div style="font-size:2.5rem;">📐</div>
-                            <div>
-                                <h1 style="margin:0;background:linear-gradient(135deg, #6C5CE7, #00CEC9);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">Math Lab</h1>
-                                <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.95rem;">Tools & Concept Analysis</p>
-                                <button class="nexus-mode-badge" data-mode-badge="1" onclick="cycleDifficultyMode()" title="Study mode — click to switch between Casual and Tutor" style="margin-top:8px;"></button>
-                            </div>
+            <div id="view-math" class="view math-lab sx sx-math">
+                <!-- v24.73 — Math Lab rebuilt in the English Aid style: compact header, problem | solution, tools below -->
+                <header class="sx-head">
+                    <div class="sx-head-main">
+                        <div class="sx-logo" aria-hidden="true">📐</div>
+                        <div>
+                            <h1>Math Lab</h1>
+                            <p>Type it, snap it or paste it. Get every step, explained.</p>
+                            <button class="nexus-mode-badge" data-mode-badge="1" onclick="cycleDifficultyMode()" title="Study mode — click to switch between Casual and Tutor"></button>
                         </div>
-                        <button onclick="openUniversalTutor({subject:'Math',topic:'',question:''})" style="background:linear-gradient(135deg,rgba(108,92,231,0.25),rgba(0,206,201,0.15));border:1px solid rgba(108,92,231,0.4);border-radius:10px;color:#a29bfe;padding:9px 16px;font-size:0.85rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:7px;">
-                            🎓 Ask Tutor
-                        </button>
+                    </div>
+                    <div class="sx-head-actions">
+                        <button type="button" onclick="openUniversalTutor({subject:'Math',topic:'',question:''})"><i class="ph ph-chalkboard-teacher"></i> Ask Tutor</button>
+                        <button type="button" onclick="openQuickStudyQuiz('Math')"><i class="ph ph-magic-wand"></i> Quiz me</button>
+                        <button type="button" onclick="openFlashcards('ai')"><i class="ph ph-cards"></i> Flashcards</button>
                     </div>
                 </header>
 
-                <!-- Quick Study Tools bar -->
-                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;">
-                    <button onclick="openQuickStudyQuiz('Math')" style="background:linear-gradient(135deg,rgba(108,92,231,0.18),rgba(0,206,201,0.1));border:1px solid rgba(108,92,231,0.3);border-radius:10px;color:#a29bfe;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-magic-wand"></i> Quiz Yourself</button>
-                    <button onclick="openFlashcards('ai')" style="background:linear-gradient(135deg,rgba(108,92,231,0.18),rgba(0,206,201,0.1));border:1px solid rgba(108,92,231,0.3);border-radius:10px;color:#a29bfe;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-cards"></i> Flashcards</button>
-                    <button onclick="switchTab('home');" style="background:linear-gradient(135deg,rgba(108,92,231,0.18),rgba(0,206,201,0.1));border:1px solid rgba(108,92,231,0.3);border-radius:10px;color:#a29bfe;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-chart-bar"></i> Study History</button>
-                </div>
-
-                <div class="math-container">
-<!-- Left: Toolkit -->
-                    <div class="toolkit-panel glass-panel" style="border:1px solid rgba(108,92,231,0.2);box-shadow:0 4px 20px rgba(0,0,0,0.2);">
-                        <h3 style="background:linear-gradient(135deg, rgba(108,92,231,0.15), rgba(0,206,201,0.05));padding:12px;margin:-16px -16px 16px;border-radius:12px 12px 0 0;border-bottom:1px solid rgba(108,92,231,0.2);"><i class="ph ph-wrench" style="color:#6C5CE7;"></i> Toolkit</h3>
-
-                        <div class="tool-actions" style="display:grid;gap:10px;margin-bottom:20px;">
-                            <button class="btn-secondary tool-btn" onclick="toggleRuler()" style="background:linear-gradient(135deg, rgba(108,92,231,0.1), rgba(0,206,201,0.05));border:1px solid rgba(108,92,231,0.3);transition:all 0.3s;">
-                                <i class="ph ph-ruler"></i> Toggle Ruler
-                            </button>
-                            <button class="btn-secondary tool-btn" onclick="toggleFormulaLibrary()" style="background:linear-gradient(135deg, rgba(108,92,231,0.1), rgba(0,206,201,0.05));border:1px solid rgba(108,92,231,0.3);transition:all 0.3s;">
-                                <i class="ph ph-book-open"></i> Formula Library
-                            </button>
+                <div class="sx-grid">
+                    <section class="sx-card sx-in" aria-labelledby="sxm-in-title">
+                        <div class="sx-card-head">
+                            <h2 id="sxm-in-title"><i class="ph ph-function"></i> Your problem</h2>
+                            <p>One problem at a time works best. A photo or screenshot works too<span class="sx-desk"> (Ctrl+V to paste)</span>.</p>
                         </div>
-
                         <!-- Step-by-Step toggle removed in v10.6 — Tutor Mode in Settings handles this now. -->
                         <input type="hidden" id="step-by-step-toggle" value="off">
-
-                        <!-- Manual Input Area -->
-                        <div class="math-input-area" style="margin-bottom: 20px;">
-                            <label
-                                style="color: var(--text-muted); font-size: 0.8rem; display: block; margin-bottom: 5px;">Input
-                                Problem (Type, Upload Image, or Ctrl+V)</label>
-
-                            <!-- Text Input -->
-                            <textarea id="math-text-input" placeholder="Type equation here (e.g. 2x + 5 = 15). Exponents: type ^ (x^2 → x²) or tap x² below."
-                                style="height: 80px; margin-bottom: 10px; font-family: monospace;"></textarea>
-
-                            <!-- Image Input & Controls -->
-                            <div style="display: flex; gap: 10px; align-items: center;">
-                                <input type="file" id="math-image-upload" accept="image/*" style="display: none;"
-                                    onchange="handleImageUpload(this)">
-                                <button class="btn-secondary" style="padding: 8px;"
-                                    onclick="NxSnap.open('math')" title="Snap or upload a photo" aria-label="Snap or upload a photo of the problem">
-                                    <i class="ph ph-image"></i>
-                                </button>
-                                <button class="btn-primary" style="flex: 1; margin: 0;" onclick="processMathInput()">
-                                    <i class="ph ph-brain"></i> Explain Concept
-                                </button>
-                            </div>
-                            <!-- Preview for pasted/uploaded image -->
-                            <div id="image-preview" class="hidden"
-                                style="margin-top: 10px; border: 1px solid var(--glass-border); border-radius: 8px; overflow: hidden; max-height: 100px;">
-                                <img id="preview-img" src="" style="width: 100%; object-fit: contain;">
-                            </div>
+                        <textarea id="math-text-input" class="sx-text sx-mono" aria-label="Your math problem" placeholder="e.g. 2x + 5 = 15&#10;Find the slope through (1, 2) and (4, 8)&#10;Type ^ for powers: x^2 → x²"></textarea>
+                        <!-- Preview for pasted/uploaded image -->
+                        <div id="image-preview" class="sx-img hidden">
+                            <img id="preview-img" src="" alt="Your attached problem">
+                            <span>Photo attached</span>
+                            <button type="button" onclick="NxSubj.clearImg('math')" aria-label="Remove the photo"><i class="ph ph-x"></i></button>
                         </div>
-
-                        <!-- Scratchpad -->
-                        <div class="scratchpad-area" style="margin-bottom: 20px; display:flex; flex-direction:column;">
-                            <label
-                                style="color: var(--text-muted); font-size: 0.8rem; margin-bottom:5px; display:block;">Scratchpad</label>
-                            <textarea id="math-scratchpad"
-                                style="width:100%; height:120px; box-sizing:border-box; background:rgba(0,0,0,0.2); border:1px solid var(--glass-border); border-radius:8px; padding:10px; color:#ddd; font-family:var(--font-main); font-size:0.95rem; resize:vertical;"
-                                placeholder="Quick calculations or notes..."></textarea>
+                        <div class="sx-in-foot">
+                            <input type="file" id="math-image-upload" accept="image/*" hidden onchange="handleImageUpload(this)">
+                            <button type="button" class="sx-ghost" onclick="NxSnap.open('math')" aria-label="Snap or upload a photo of the problem"><i class="ph ph-camera"></i> Photo</button>
+                            <button type="button" class="sx-ghost" onclick="NxSubj.clear('math')"><i class="ph ph-eraser"></i> Clear</button>
+                            <button type="button" class="sx-run" onclick="processMathInput()" title="Enter (Shift + Enter for a new line)"><i class="ph ph-sparkle"></i> Solve it</button>
                         </div>
+                        <div class="sx-try" aria-label="Try an example">
+                            <span>Try</span>
+                            <button type="button" onclick="NxSubj.ex('math','Solve 3(x − 4) = 2x + 5')">3(x − 4) = 2x + 5</button>
+                            <button type="button" onclick="NxSubj.ex('math','Find the slope of the line through (1, 2) and (4, 8)')">Slope through 2 points</button>
+                            <button type="button" onclick="NxSubj.ex('math','Factor x² + 5x + 6')">Factor x² + 5x + 6</button>
+                            <button type="button" onclick="NxSubj.ex('math','What is a function, in simple words?')">What is a function?</button>
+                        </div>
+                    </section>
 
-                        <!-- Scientific Calculator -->
-                        <div class="calculator">
-                            <input type="text" id="calc-display" readonly placeholder="0">
-                            <div style="display:flex;justify-content:flex-end;margin:6px 0 2px;"><button type="button" class="calc-sci nx-angle-btn" onclick="NxCalc.toggleAngle()" title="Angles in degrees or radians — tap to switch" style="padding:3px 12px;font-size:0.75rem;min-height:0;">DEG</button></div>
-                            <div class="calc-grid">
-                                <!-- Row 1: Scientific functions -->
-                                <button onclick="appendCalc('Math.sin(')" class="calc-sci">sin</button>
-                                <button onclick="appendCalc('Math.cos(')" class="calc-sci">cos</button>
-                                <button onclick="appendCalc('Math.tan(')" class="calc-sci">tan</button>
-                                <button onclick="appendCalc('Math.log10(')" class="calc-sci">log</button>
-                                <button onclick="appendCalc('Math.log(')" class="calc-sci">ln</button>
-
-                                <!-- Row 2: More scientific + clear -->
-                                <button onclick="appendCalc('Math.sqrt(')" class="calc-sci">√</button>
-                                <button onclick="appendCalc('**')" class="calc-sci">x^y</button>
-                                <button onclick="appendCalc('Math.PI')" class="calc-sci">π</button>
-                                <button onclick="appendCalc('Math.E')" class="calc-sci">e</button>
-                                <button onclick="appendCalc('Math.abs(')" class="calc-sci">|x|</button>
-
-                                <!-- Row 3: Clear, parens, backspace, ops -->
-                                <button onclick="clearCalc()" class="calc-op" style="color:#ff6b6b !important;">C</button>
-                                <button onclick="appendCalc('(')" class="calc-op">(</button>
-                                <button onclick="appendCalc(')')" class="calc-op">)</button>
-                                <button onclick="backspaceCalc()" class="calc-op">⌫</button>
-                                <button onclick="appendCalc('/')" class="calc-op">÷</button>
-
-                                <!-- Row 4-6: Number pad + ops -->
-                                <button onclick="appendCalc('7')">7</button>
-                                <button onclick="appendCalc('8')">8</button>
-                                <button onclick="appendCalc('9')">9</button>
-                                <button onclick="appendCalc('*')" class="calc-op">×</button>
-                                <button onclick="appendCalc('%')" class="calc-sci">%</button>
-
-                                <button onclick="appendCalc('4')">4</button>
-                                <button onclick="appendCalc('5')">5</button>
-                                <button onclick="appendCalc('6')">6</button>
-                                <button onclick="appendCalc('-')" class="calc-op">−</button>
-                                <button onclick="appendCalc('**2')" class="calc-sci">x²</button>
-
-                                <button onclick="appendCalc('1')">1</button>
-                                <button onclick="appendCalc('2')">2</button>
-                                <button onclick="appendCalc('3')">3</button>
-                                <button onclick="appendCalc('+')" class="calc-op">+</button>
-                                <button onclick="calcToggleSign()" class="calc-sci">±</button>
-
-                                <!-- Row 7: Bottom row -->
-                                <button onclick="appendCalc('Math.factorial(')" class="calc-sci">n!</button>
-                                <button onclick="appendCalc('0')">0</button>
-                                <button onclick="appendCalc('.')">.</button>
-                                <button onclick="calculate()" class="calc-equals" style="grid-column:span 2;">=</button>
+                    <section class="sx-card sx-out" aria-live="polite" aria-labelledby="sxm-out-title">
+                        <div class="sx-out-head">
+                            <h3 id="sxm-out-title"><i class="ph ph-chalkboard-teacher"></i> Solution</h3>
+                            <div class="sx-out-actions">
+                                <button type="button" onclick="NxSubj.copy('math-tutorial-output')"><i class="ph ph-copy"></i> Copy</button>
+                                <button type="button" onclick="NxSubj.toNotes('math-tutorial-output','Math')"><i class="ph ph-notebook"></i> Save to Notebook</button>
                             </div>
                         </div>
-                    </div>
-
-                    <!-- Right: Education Feed -->
-                    <div class="edu-feed glass-panel" style="border:1px solid rgba(0,206,201,0.2);box-shadow:0 4px 20px rgba(0,0,0,0.2);">
-                        <h3 style="background:linear-gradient(135deg, rgba(0,206,201,0.15), rgba(108,92,231,0.05));padding:12px;margin:-16px -16px 16px;border-radius:12px 12px 0 0;border-bottom:1px solid rgba(0,206,201,0.2);"><i class="ph ph-chalkboard-teacher" style="color:#00CEC9;"></i> Concept Board</h3>
-                        <div id="math-tutorial-output" class="tutorial-content" style="min-height:300px;">
-                            <div class="placeholder-msg" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:40px;text-align:center;">
-                                <div style="font-size:3.5rem;margin-bottom:16px;opacity:0.4;">📊</div>
-                                <p style="color:var(--text-muted);font-size:1.05rem;margin-bottom:8px;">Enter a math problem to get started</p>
-                                <p style="color:var(--text-muted);font-size:0.85rem;opacity:0.7;">Type, upload an image, or paste (Ctrl+V)</p>
+                        <div id="math-tutorial-output" class="sx-out-body tutorial-content" data-copy-wired="1">
+                            <div class="sx-empty">
+                                <i class="ph ph-function"></i>
+                                <div>Your step-by-step solution shows up here</div>
+                                <small>Each step, the big idea, and the mistake most students make. When it can, NEXUS checks the final answer with its own calculator.</small>
                             </div>
                         </div>
-                    </div>
+                    </section>
+
+                    <section class="sx-card sx-kit" aria-label="Math tools">
+                        <div class="sx-seg" role="tablist" aria-label="Calculator or scratchpad">
+                            <button type="button" role="tab" class="on" aria-selected="true" data-mt="calc" onclick="NxSubj.mtool('calc')"><i class="ph ph-calculator"></i> Calculator</button>
+                            <button type="button" role="tab" aria-selected="false" data-mt="pad" onclick="NxSubj.mtool('pad')"><i class="ph ph-note-pencil"></i> Scratchpad</button>
+                        </div>
+                        <div id="sxm-calc" class="sx-pane" role="tabpanel">
+                            <!-- Scientific Calculator -->
+                            <div class="calculator">
+                                <input type="text" id="calc-display" readonly placeholder="0">
+                                <div style="display:flex;justify-content:flex-end;margin:6px 0 2px;"><button type="button" class="calc-sci nx-angle-btn" onclick="NxCalc.toggleAngle()" title="Angles in degrees or radians — tap to switch" style="padding:3px 12px;font-size:0.75rem;min-height:0;">DEG</button></div>
+                                <div class="calc-grid">
+                                    <!-- Row 1: Scientific functions -->
+                                    <button onclick="appendCalc('Math.sin(')" class="calc-sci">sin</button>
+                                    <button onclick="appendCalc('Math.cos(')" class="calc-sci">cos</button>
+                                    <button onclick="appendCalc('Math.tan(')" class="calc-sci">tan</button>
+                                    <button onclick="appendCalc('Math.log10(')" class="calc-sci">log</button>
+                                    <button onclick="appendCalc('Math.log(')" class="calc-sci">ln</button>
+    
+                                    <!-- Row 2: More scientific + clear -->
+                                    <button onclick="appendCalc('Math.sqrt(')" class="calc-sci">√</button>
+                                    <button onclick="appendCalc('**')" class="calc-sci">x^y</button>
+                                    <button onclick="appendCalc('Math.PI')" class="calc-sci">π</button>
+                                    <button onclick="appendCalc('Math.E')" class="calc-sci">e</button>
+                                    <button onclick="appendCalc('Math.abs(')" class="calc-sci">|x|</button>
+    
+                                    <!-- Row 3: Clear, parens, backspace, ops -->
+                                    <button onclick="clearCalc()" class="calc-op" style="color:#ff6b6b !important;">C</button>
+                                    <button onclick="appendCalc('(')" class="calc-op">(</button>
+                                    <button onclick="appendCalc(')')" class="calc-op">)</button>
+                                    <button onclick="backspaceCalc()" class="calc-op">⌫</button>
+                                    <button onclick="appendCalc('/')" class="calc-op">÷</button>
+    
+                                    <!-- Row 4-6: Number pad + ops -->
+                                    <button onclick="appendCalc('7')">7</button>
+                                    <button onclick="appendCalc('8')">8</button>
+                                    <button onclick="appendCalc('9')">9</button>
+                                    <button onclick="appendCalc('*')" class="calc-op">×</button>
+                                    <button onclick="appendCalc('%')" class="calc-sci">%</button>
+    
+                                    <button onclick="appendCalc('4')">4</button>
+                                    <button onclick="appendCalc('5')">5</button>
+                                    <button onclick="appendCalc('6')">6</button>
+                                    <button onclick="appendCalc('-')" class="calc-op">−</button>
+                                    <button onclick="appendCalc('**2')" class="calc-sci">x²</button>
+    
+                                    <button onclick="appendCalc('1')">1</button>
+                                    <button onclick="appendCalc('2')">2</button>
+                                    <button onclick="appendCalc('3')">3</button>
+                                    <button onclick="appendCalc('+')" class="calc-op">+</button>
+                                    <button onclick="calcToggleSign()" class="calc-sci">±</button>
+    
+                                    <!-- Row 7: Bottom row -->
+                                    <button onclick="appendCalc('Math.factorial(')" class="calc-sci">n!</button>
+                                    <button onclick="appendCalc('0')">0</button>
+                                    <button onclick="appendCalc('.')">.</button>
+                                    <button onclick="calculate()" class="calc-equals" style="grid-column:span 2;">=</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="sxm-pad" class="sx-pane" role="tabpanel" hidden>
+                            <textarea id="math-scratchpad" class="sx-text sx-pad" aria-label="Scratchpad" placeholder="Quick calculations or notes… (saved on this device)"></textarea>
+                        </div>
+                        <div class="sx-toolrow">
+                            <button type="button" onclick="openGrapher('')"><i class="ph ph-chart-line-up"></i> Graph it</button>
+                            <button type="button" onclick="toggleFormulaLibrary()"><i class="ph ph-book-open"></i> Formulas</button>
+                            <button type="button" onclick="NxSubj.check('math')"><i class="ph ph-magnifying-glass"></i> Check my work</button>
+                            <button type="button" onclick="toggleRuler()"><i class="ph ph-ruler"></i> Ruler</button>
+                        </div>
+                    </section>
                 </div>
 
 <!-- Draggable Ruler — v10.6 rebuild with unit toggle (px/cm/mm/in) + opaque body + ticks -->
@@ -2691,412 +2681,146 @@
             </div>
 
             <!-- Science View -->
-            <div id="view-science" class="view">
-                <header style="background:linear-gradient(135deg, rgba(0,184,148,0.1), rgba(85,239,196,0.05));padding:24px;border-radius:12px;margin-bottom:20px;border:1px solid rgba(0,184,148,0.3);">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                        <div style="display:flex;align-items:center;gap:12px;">
-                            <div style="font-size:2.5rem;">🧬</div>
-                            <div>
-                                <h1 style="margin:0;background:linear-gradient(135deg, #00b894, #55efc4);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">Science Lab</h1>
-                                <p style="margin:4px 0 0;color:var(--text-muted);font-size:0.95rem;">Explore the wonders of Physics, Chemistry, and Biology</p>
-                                <button class="nexus-mode-badge" data-mode-badge="1" onclick="cycleDifficultyMode()" title="Study mode — click to switch between Casual and Tutor" style="margin-top:8px;"></button>
-                            </div>
+            <div id="view-science" class="view sx sx-sci">
+                <!-- v24.73 — Science Lab rebuilt in the English Aid style (branches + examples rendered by NxSubj) -->
+                <header class="sx-head">
+                    <div class="sx-head-main">
+                        <div class="sx-logo" aria-hidden="true">🧬</div>
+                        <div>
+                            <h1>Science Lab</h1>
+                            <p>Biology, chemistry, physics and earth science. Ask a question, solve a problem, or snap a diagram.</p>
+                            <button class="nexus-mode-badge" data-mode-badge="1" onclick="cycleDifficultyMode()" title="Study mode — click to switch between Casual and Tutor"></button>
                         </div>
-                        <button onclick="openUniversalTutor({subject:'Science',topic:'',question:''})" style="background:linear-gradient(135deg,rgba(0,184,148,0.25),rgba(85,239,196,0.1));border:1px solid rgba(0,184,148,0.4);border-radius:10px;color:#00b894;padding:9px 16px;font-size:0.85rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:7px;">
-                            🎓 Ask Tutor
-                        </button>
+                    </div>
+                    <div class="sx-head-actions">
+                        <button type="button" onclick="openUniversalTutor({subject:'Science',topic:'',question:''})"><i class="ph ph-chalkboard-teacher"></i> Ask Tutor</button>
+                        <button type="button" onclick="openQuickStudyQuiz('Science')"><i class="ph ph-magic-wand"></i> Quiz me</button>
+                        <button type="button" onclick="openFlashcards('ai')"><i class="ph ph-cards"></i> Flashcards</button>
                     </div>
                 </header>
 
-                <!-- Quick Study Tools bar -->
-                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;">
-                    <button onclick="openSimulations()" style="background:linear-gradient(135deg,rgba(108,92,231,0.28),rgba(0,206,201,0.14));border:1px solid rgba(143,128,244,0.5);border-radius:10px;color:#c7bcff;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-flask"></i> Simulations</button>
-                    <button onclick="openQuickStudyQuiz('Science')" style="background:linear-gradient(135deg,rgba(0,184,148,0.18),rgba(85,239,196,0.1));border:1px solid rgba(0,184,148,0.3);border-radius:10px;color:#00b894;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-magic-wand"></i> Quiz Yourself</button>
-                    <button onclick="openFlashcards('ai')" style="background:linear-gradient(135deg,rgba(0,184,148,0.18),rgba(85,239,196,0.1));border:1px solid rgba(0,184,148,0.3);border-radius:10px;color:#00b894;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-cards"></i> Flashcards</button>
-                    <button onclick="switchTab('home');" style="background:linear-gradient(135deg,rgba(0,184,148,0.18),rgba(85,239,196,0.1));border:1px solid rgba(0,184,148,0.3);border-radius:10px;color:#00b894;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-chart-bar"></i> Study History</button>
-                </div>
+                <div id="sxs-branches" class="sx-tools" role="tablist" aria-label="Science branch"></div>
 
-                <div style="display:grid;grid-template-columns:1fr 1.5fr;gap:20px;">
-                    <!-- Left Panel: Input & Tools -->
-                    <div class="glass-panel" style="border:1px solid rgba(0,184,148,0.2);box-shadow:0 4px 20px rgba(0,0,0,0.2);">
-                        <h3 style="background:linear-gradient(135deg, rgba(0,184,148,0.15), rgba(85,239,196,0.05));padding:12px;margin:-16px -16px 16px;border-radius:12px 12px 0 0;border-bottom:1px solid rgba(0,184,148,0.2);">
-                            <i class="ph ph-flask" style="color:#00b894;"></i> Experiment Input
-                        </h3>
-
-                        <div class="input-group" style="margin-bottom:20px;">
-                            <label style="color:var(--text-muted);font-size:0.85rem;display:block;margin-bottom:8px;">Enter Your Topic or Question</label>
-                            <textarea id="science-input" style="min-height:120px;background:rgba(0,184,148,0.05);border:1px solid rgba(0,184,148,0.3);border-radius:8px;padding:12px;color:white;width:100%;resize:vertical;"
-                                placeholder="e.g., Explain photosynthesis process&#10;How does Newton's third law work?&#10;Or paste an image with Ctrl+V!"></textarea>
+                <div class="sx-grid">
+                    <section class="sx-card sx-in" aria-labelledby="sxs-in-title">
+                        <div class="sx-card-head">
+                            <h2 id="sxs-in-title"><i class="ph ph-atom"></i> Your question</h2>
+                            <p id="sxs-desc">Any science question: a topic to understand, a problem to solve, or a diagram to explain.</p>
                         </div>
-
+                        <textarea id="science-input" class="sx-text" aria-label="Your science question" placeholder="e.g. How does photosynthesis work?"></textarea>
                         <!-- Image Paste Preview -->
-                        <div id="science-image-preview" class="hidden" style="margin-bottom:12px;background:rgba(0,0,0,0.3);border-radius:8px;padding:12px;border:1px solid rgba(0,184,148,0.3);">
-                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                                <span style="font-size:0.85rem;color:#00b894;"><i class="ph ph-image"></i> Image Attached</span>
-                                <button class="btn-icon" onclick="clearScienceImage()" style="font-size:0.8rem;color:var(--text-muted);"><i class="ph ph-x"></i></button>
-                            </div>
-                            <img id="science-preview-img" style="max-width:100%;max-height:150px;border-radius:6px;display:block;" />
+                        <div id="science-image-preview" class="sx-img hidden">
+                            <img id="science-preview-img" alt="Your attached question">
+                            <span>Photo attached</span>
+                            <button type="button" onclick="clearScienceImage()" aria-label="Remove the photo"><i class="ph ph-x"></i></button>
                         </div>
+                        <div class="sx-in-foot">
+                            <button type="button" class="sx-ghost" onclick="NxSnap.open('science')" aria-label="Snap or upload a photo of the question"><i class="ph ph-camera"></i> Photo</button>
+                            <button type="button" class="sx-ghost" onclick="NxSubj.clear('science')"><i class="ph ph-eraser"></i> Clear</button>
+                            <button type="button" class="sx-run" onclick="solveScience()" title="Enter (Shift + Enter for a new line)"><i class="ph ph-sparkle"></i> Explain it</button>
+                        </div>
+                        <div id="sxs-try" class="sx-try" aria-label="Try an example"></div>
+                    </section>
 
-                        <button class="btn-primary" onclick="solveScience()" style="width:100%;background:linear-gradient(135deg, #00b894, #55efc4);color:#000;font-weight:600;padding:14px;border-radius:10px;border:none;cursor:pointer;transition:all 0.3s;">
-                            <i class="ph ph-atom"></i> Analyze Concept
-                        </button>
-
-                        <!-- Quick Topics -->
-                        <div style="margin-top:24px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.1);">
-                            <h4 style="color:var(--text-muted);font-size:0.85rem;margin-bottom:12px;text-transform:uppercase;letter-spacing:0.5px;">Quick Topics</h4>
-                            <div style="display:grid;gap:8px;">
-                                <button class="btn-secondary" onclick="document.getElementById('science-input').value='Explain photosynthesis process';solveScience();" style="background:rgba(0,184,148,0.1);border:1px solid rgba(0,184,148,0.3);text-align:left;padding:10px;font-size:0.9rem;">
-                                    🌿 Photosynthesis
-                                </button>
-                                <button class="btn-secondary" onclick="document.getElementById('science-input').value='Explain Newtons laws of motion';solveScience();" style="background:rgba(0,184,148,0.1);border:1px solid rgba(0,184,148,0.3);text-align:left;padding:10px;font-size:0.9rem;">
-                                    ⚛️ Newton's Laws
-                                </button>
-                                <button class="btn-secondary" onclick="document.getElementById('science-input').value='What is the water cycle?';solveScience();" style="background:rgba(0,184,148,0.1);border:1px solid rgba(0,184,148,0.3);text-align:left;padding:10px;font-size:0.9rem;">
-                                    💧 Water Cycle
-                                </button>
-                                <button class="btn-secondary" onclick="document.getElementById('science-input').value='Explain the periodic table';solveScience();" style="background:rgba(0,184,148,0.1);border:1px solid rgba(0,184,148,0.3);text-align:left;padding:10px;font-size:0.9rem;">
-                                    🧪 Periodic Table
-                                </button>
+                    <section class="sx-card sx-out" aria-live="polite" aria-labelledby="sxs-out-title">
+                        <div class="sx-out-head">
+                            <h3 id="sxs-out-title"><i class="ph ph-lightbulb"></i> Explanation</h3>
+                            <div class="sx-out-actions">
+                                <button type="button" onclick="NxSubj.copy('science-output')"><i class="ph ph-copy"></i> Copy</button>
+                                <button type="button" onclick="NxSubj.toNotes('science-output','Science')"><i class="ph ph-notebook"></i> Save to Notebook</button>
                             </div>
                         </div>
-                    </div>
-
-                    <!-- Right Panel: Results -->
-                    <div class="glass-panel" style="border:1px solid rgba(85,239,196,0.2);box-shadow:0 4px 20px rgba(0,0,0,0.2);">
-                        <h3 style="background:linear-gradient(135deg, rgba(85,239,196,0.15), rgba(0,184,148,0.05));padding:12px;margin:-16px -16px 16px;border-radius:12px 12px 0 0;border-bottom:1px solid rgba(85,239,196,0.2);">
-                            <i class="ph ph-lightbulb" style="color:#55efc4;"></i> Analysis Results
-                        </h3>
-                        <div id="science-output" class="output-area" style="min-height:400px;">
-                            <div class="placeholder-msg" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:40px;text-align:center;">
-                                <div style="font-size:4rem;margin-bottom:16px;opacity:0.3;">🔬</div>
-                                <p style="color:var(--text-muted);font-size:1.05rem;margin-bottom:8px;">Ready to explore science!</p>
-                                <p style="color:var(--text-muted);font-size:0.85rem;opacity:0.7;">Enter a topic or select a quick topic to begin</p>
+                        <div id="science-output" class="sx-out-body output-area" data-copy-wired="1">
+                            <div class="sx-empty">
+                                <i class="ph ph-atom"></i>
+                                <div>Your explanation shows up here</div>
+                                <small>The big idea, the steps, and why it matters. Problems with numbers get worked out step by step, with units.</small>
                             </div>
                         </div>
-                    </div>
+                    </section>
+
+                    <section id="sxs-lab" class="sx-card sx-kit" aria-labelledby="sxs-lab-title">
+                        <h4 id="sxs-lab-title" class="sx-kit-title"><i class="ph ph-test-tube"></i> Try it yourself</h4>
+                        <p class="sx-kit-sub">Change the numbers and watch what happens. It makes the idea stick.</p>
+                        <div id="sxs-labs" class="sx-labs"></div>
+                    </section>
                 </div>
             </div>
 
             <!-- Social Studies View -->
-            <div id="view-social" class="view">
-                <!-- v12.1 — Era theming layer. The page header + era chips tint to
-                     match the currently-selected era (sand / stone / brass / neon)
-                     when a user clicks one of the era jumper chips. -->
-                <header id="social-header" style="background:linear-gradient(135deg, rgba(253,121,168,0.1), rgba(232,67,147,0.05));padding:24px;border-radius:12px;margin-bottom:20px;border:1px solid rgba(253,121,168,0.3);transition:background 0.4s, border-color 0.4s;">
-                    <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
-                        <div id="social-header-emoji" style="font-size:2.5rem;">🌍</div>
+            <div id="view-social" class="view sx sx-soc">
+                <!-- v24.73 — Social Studies rebuilt in the English Aid style: one search workspace, six kinds of lookup
+                     (tool strip, examples and results rendered by NxSubj; searchSocial() still does the work). -->
+                <header id="social-header" class="sx-head">
+                    <div class="sx-head-main">
+                        <div id="social-header-emoji" class="sx-logo" aria-hidden="true">🌍</div>
                         <div>
-                            <h1 id="social-header-title" style="margin:0;background:linear-gradient(135deg, #fd79a8, #e84393);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;transition:filter 0.4s;">Social Studies</h1>
-                            <p id="social-header-tagline" style="margin:4px 0 0;color:var(--text-muted);font-size:0.95rem;">Figures, wars, eras, civilizations, and the documents that defined them — all on demand.</p>
-                            <button class="nexus-mode-badge" data-mode-badge="1" onclick="cycleDifficultyMode()" title="Study mode — click to switch between Casual and Tutor" style="margin-top:8px;"></button>
+                            <h1 id="social-header-title">Social Studies</h1>
+                            <p id="social-header-tagline">People, wars, eras, civilizations, documents and places, with the dates that matter.</p>
+                            <button class="nexus-mode-badge" data-mode-badge="1" onclick="cycleDifficultyMode()" title="Study mode — click to switch between Casual and Tutor"></button>
                         </div>
                     </div>
-                    <!-- v12.1 — "Did You Know" rotating fact card -->
-                    <div style="display:flex;justify-content:flex-end;margin-top:10px;">
-                        <button onclick="openUniversalTutor({subject:'Social Studies',topic:'',question:''})" style="background:linear-gradient(135deg,rgba(253,121,168,0.25),rgba(232,67,147,0.15));border:1px solid rgba(253,121,168,0.4);border-radius:10px;color:#fd79a8;padding:9px 16px;font-size:0.85rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:7px;">🎓 Ask Tutor</button>
+                    <div class="sx-head-actions">
+                        <button type="button" onclick="openUniversalTutor({subject:'Social Studies',topic:'',question:''})"><i class="ph ph-chalkboard-teacher"></i> Ask Tutor</button>
+                        <button type="button" onclick="openQuickStudyQuiz('Social Studies')"><i class="ph ph-magic-wand"></i> Quiz me</button>
+                        <button type="button" onclick="openFlashcards('ai')"><i class="ph ph-cards"></i> Flashcards</button>
                     </div>
-                    <div id="social-didyouknow" style="margin-top:14px;padding:10px 14px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.08);border-radius:10px;font-size:0.86rem;color:#e8eef8;line-height:1.5;display:flex;align-items:center;gap:10px;">
-                        <i class="ph-fill ph-lightbulb" style="color:#fdcb6e;font-size:1.1rem;flex-shrink:0;"></i>
-                        <span id="social-didyouknow-text" style="flex:1;">Loading a fact…</span>
-                        <button onclick="rotateSocialDidYouKnow()" title="Next fact" style="background:rgba(255,255,255,0.06);border:1px solid var(--glass-border);color:white;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:0.74rem;"><i class="ph ph-shuffle"></i></button>
+                    <div id="social-didyouknow" class="sx-fact">
+                        <i class="ph-fill ph-lightbulb" aria-hidden="true"></i>
+                        <span id="social-didyouknow-text">Loading a fact…</span>
+                        <button type="button" onclick="rotateSocialDidYouKnow()" aria-label="Show another fact" title="Another fact"><i class="ph ph-shuffle"></i></button>
                     </div>
                 </header>
 
-                <!-- Quick Study Tools bar -->
-                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;">
-                    <button onclick="openQuickStudyQuiz('Social Studies')" style="background:linear-gradient(135deg,rgba(253,121,168,0.18),rgba(232,67,147,0.1));border:1px solid rgba(253,121,168,0.3);border-radius:10px;color:#fd79a8;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-magic-wand"></i> Quiz Yourself</button>
-                    <button onclick="openFlashcards('ai')" style="background:linear-gradient(135deg,rgba(253,121,168,0.18),rgba(232,67,147,0.1));border:1px solid rgba(253,121,168,0.3);border-radius:10px;color:#fd79a8;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-cards"></i> Flashcards</button>
-                    <button onclick="switchTab('home');" style="background:linear-gradient(135deg,rgba(253,121,168,0.18),rgba(232,67,147,0.1));border:1px solid rgba(253,121,168,0.3);border-radius:10px;color:#fd79a8;padding:8px 14px;font-size:0.82rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;"><i class="ph ph-chart-bar"></i> Study History</button>
-                </div>
+                <div id="sxh-tools" class="sx-tools" role="tablist" aria-label="What do you want to look up?"></div>
 
-                <!-- v18.4 — Region Explorer (collapsible node) -->
-                <details style="background:rgba(253,121,168,0.06);border:1px solid rgba(253,121,168,0.25);border-radius:12px;padding:16px;margin-bottom:20px;">
-                    <summary style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer;list-style:none;outline:none;"><i class="ph ph-globe-hemisphere-west" style="color:#fd79a8;font-size:1.2rem;"></i><strong style="color:white;">Region Explorer</strong><span style="font-size:0.78rem;color:var(--text-muted);">— history, government &amp; economy of any place</span><i class="ph ph-caret-down" style="margin-left:auto;color:var(--text-muted);"></i></summary>
-                    <div style="margin-top:12px;">
-                    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-                        <input id="social-region-search" class="input-field" placeholder="Type a country or region (e.g. Brazil, Ancient Egypt, Southeast Asia)" style="flex:1;min-width:220px;" onkeydown="if(event.key==='Enter')searchSocial('region', this.value)">
-                        <button class="btn-primary" onclick="searchSocial('region', document.getElementById('social-region-search').value)" style="flex-shrink:0;"><i class="ph ph-magnifying-glass"></i> Explore</button>
-                    </div>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                        <button onclick="searchSocial('region','United States')" class="region-chip" style="padding:5px 11px;font-size:0.76rem;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:14px;color:#e8eef8;cursor:pointer;">🇺🇸 United States</button>
-                        <button onclick="searchSocial('region','United Kingdom')" class="region-chip" style="padding:5px 11px;font-size:0.76rem;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:14px;color:#e8eef8;cursor:pointer;">🇬🇧 United Kingdom</button>
-                        <button onclick="searchSocial('region','France')" class="region-chip" style="padding:5px 11px;font-size:0.76rem;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:14px;color:#e8eef8;cursor:pointer;">🇫🇷 France</button>
-                        <button onclick="searchSocial('region','Germany')" class="region-chip" style="padding:5px 11px;font-size:0.76rem;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:14px;color:#e8eef8;cursor:pointer;">🇩🇪 Germany</button>
-                        <button onclick="searchSocial('region','Russia')" class="region-chip" style="padding:5px 11px;font-size:0.76rem;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:14px;color:#e8eef8;cursor:pointer;">🇷🇺 Russia</button>
-                        <button onclick="searchSocial('region','China')" class="region-chip" style="padding:5px 11px;font-size:0.76rem;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:14px;color:#e8eef8;cursor:pointer;">🇨🇳 China</button>
-                        <button onclick="searchSocial('region','Japan')" class="region-chip" style="padding:5px 11px;font-size:0.76rem;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:14px;color:#e8eef8;cursor:pointer;">🇯🇵 Japan</button>
-                        <button onclick="searchSocial('region','India')" class="region-chip" style="padding:5px 11px;font-size:0.76rem;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:14px;color:#e8eef8;cursor:pointer;">🇮🇳 India</button>
-                        <button onclick="searchSocial('region','Brazil')" class="region-chip" style="padding:5px 11px;font-size:0.76rem;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:14px;color:#e8eef8;cursor:pointer;">🇧🇷 Brazil</button>
-                        <button onclick="searchSocial('region','Egypt')" class="region-chip" style="padding:5px 11px;font-size:0.76rem;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:14px;color:#e8eef8;cursor:pointer;">🇪🇬 Egypt</button>
-                        <button onclick="searchSocial('region','South Africa')" class="region-chip" style="padding:5px 11px;font-size:0.76rem;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:14px;color:#e8eef8;cursor:pointer;">🇿🇦 South Africa</button>
-                        <button onclick="searchSocial('region','Mexico')" class="region-chip" style="padding:5px 11px;font-size:0.76rem;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:14px;color:#e8eef8;cursor:pointer;">🇲🇽 Mexico</button>
-                    </div>
-                    <div id="social-region-output" class="hidden" style="margin-top:14px;padding:14px;background:rgba(0,0,0,0.3);border:1px solid var(--glass-border);border-radius:10px;line-height:1.6;color:#e8eef8;"></div>
-                    </div>
-                </details>
-
-                <div class="eng-tabs" style="margin-bottom: 24px;">
-                    <button class="eng-tab-btn active" onclick="switchSocialTab('character')">
-                        <i class="ph ph-user-circle"></i> Historical Figures
-                    </button>
-                    <button class="eng-tab-btn" onclick="switchSocialTab('war')">
-                        <i class="ph ph-swords"></i> Wars & Battles
-                    </button>
-                    <button class="eng-tab-btn" onclick="switchSocialTab('timing')">
-                        <i class="ph ph-clock-clockwise"></i> Events & Eras
-                    </button>
-                    <button class="eng-tab-btn" onclick="switchSocialTab('civ')">
-                        <i class="ph ph-buildings"></i> Civilizations
-                    </button>
-                    <button class="eng-tab-btn" onclick="switchSocialTab('docs')">
-                        <i class="ph ph-scroll"></i> Documents & Speeches
-                    </button>
-                </div>
-
-                <!-- Character Tab -->
-                <div id="social-tab-character" class="social-tab-content active">
-                    <div class="glass-panel" style="padding: 24px;">
-                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
-                            <div style="width: 40px; height: 40px; background: rgba(108, 92, 231, 0.2); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
-                                <i class="ph ph-user-circle" style="font-size: 1.4rem; color: var(--primary);"></i>
-                            </div>
+                <div class="sx-grid">
+                    <section class="sx-card sx-in" aria-labelledby="sxh-title">
+                        <div class="sx-card-head">
+                            <h2 id="sxh-title"><i class="ph ph-user-circle"></i> Historical figures</h2>
+                            <p id="sxh-desc"></p>
+                        </div>
+                        <form class="sx-search" onsubmit="event.preventDefault(); NxSubj.histGo();">
+                            <input id="sxh-q" type="search" autocomplete="off" enterkeyhint="search" aria-label="What to look up">
+                            <button type="submit" class="sx-run"><i class="ph ph-magnifying-glass"></i> Look it up</button>
+                        </form>
+                        <div id="sxh-eras" class="sx-eras" hidden>
+                            <span>Jump to an era</span>
                             <div>
-                                <h3 style="margin: 0; font-size: 1.1rem;">Historical Figures</h3>
-                                <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Learn about influential people who shaped history</p>
+                                <button type="button" class="social-era-chip" data-era="ancient" onclick="NxSubj.era('ancient')">🏛️ Ancient <small>to 500 CE</small></button>
+                                <button type="button" class="social-era-chip" data-era="medieval" onclick="NxSubj.era('medieval')">⚔️ Medieval <small>500–1500</small></button>
+                                <button type="button" class="social-era-chip" data-era="early-modern" onclick="NxSubj.era('early-modern')">⚓ Early modern <small>1500–1800</small></button>
+                                <button type="button" class="social-era-chip" data-era="modern" onclick="NxSubj.era('modern')">🏭 Modern <small>1800–1945</small></button>
+                                <button type="button" class="social-era-chip" data-era="contemporary" onclick="NxSubj.era('contemporary')">📡 Today <small>1945–now</small></button>
                             </div>
                         </div>
+                        <div id="sxh-try" class="sx-try" aria-label="Popular searches"></div>
+                        <!-- The original per-tab search boxes, kept (hidden) so searchSocial() and older shortcuts still work -->
+                        <input type="hidden" id="social-char-search">
+                        <input type="hidden" id="social-war-search">
+                        <input type="hidden" id="social-timing-search">
+                        <input type="hidden" id="social-civ-search">
+                        <input type="hidden" id="social-docs-search">
+                        <input type="hidden" id="social-region-search">
+                    </section>
 
-                        <div style="display:flex; gap:12px; margin-bottom: 20px;">
-                            <input type="text" id="social-char-search"
-                                placeholder="Search by name (e.g., Abraham Lincoln, Cleopatra, Einstein)..."
-                                style="flex:1; padding:14px 16px; background:rgba(0,0,0,0.4); border:1px solid var(--glass-border); border-radius:10px; color:white; font-size: 0.95rem;">
-                            <button class="btn-primary" style="padding: 14px 24px;" onclick="searchSocial('character')">
-                                <i class="ph ph-magnifying-glass"></i> Search
-                            </button>
-                        </div>
-
-                        <details style="margin-bottom: 24px;">
-                            <summary style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; cursor:pointer; list-style:none; outline:none;">
-                                <i class="ph ph-star"></i> Popular Searches
-                            </summary>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-char-search').value='Julius Caesar'; searchSocial('character')">
-                                    Julius Caesar
-                                </button>
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-char-search').value='Joan of Arc'; searchSocial('character')">
-                                    Joan of Arc
-                                </button>
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-char-search').value='Martin Luther King Jr.'; searchSocial('character')">
-                                    MLK Jr.
-                                </button>
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-char-search').value='Queen Elizabeth I'; searchSocial('character')">
-                                    Elizabeth I
-                                </button>
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-char-search').value='Napoleon Bonaparte'; searchSocial('character')">
-                                    Napoleon
-                                </button>
-                            </div>
-                        </details>
-
-                        <div id="social-char-output" class="hidden"
-                            style="background:rgba(0, 206, 201, 0.05); padding:24px; border-radius:12px; border:1px solid rgba(0, 206, 201, 0.2); line-height: 1.8;">
-                            <!-- Output injected here via JS -->
-                        </div>
-                    </div>
-                </div>
-
-                <!-- War / Battles Tab -->
-                <div id="social-tab-war" class="social-tab-content hidden">
-                    <div class="glass-panel" style="padding: 24px;">
-                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
-                            <div style="width: 40px; height: 40px; background: rgba(214, 48, 49, 0.2); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
-                                <i class="ph ph-swords" style="font-size: 1.4rem; color: #d63031;"></i>
-                            </div>
-                            <div>
-                                <h3 style="margin: 0; font-size: 1.1rem;">Wars & Battles</h3>
-                                <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Explore major conflicts and their impact on history</p>
+                    <section class="sx-card sx-out" aria-live="polite" aria-labelledby="sxh-out-title">
+                        <div class="sx-out-head">
+                            <h3 id="sxh-out-title"><i class="ph ph-book-open-text"></i> Result</h3>
+                            <div class="sx-out-actions">
+                                <button type="button" onclick="NxSubj.copy(NxSubj.histOut())"><i class="ph ph-copy"></i> Copy</button>
+                                <button type="button" onclick="NxSubj.toNotes(NxSubj.histOut(),'Social Studies')"><i class="ph ph-notebook"></i> Save to Notebook</button>
                             </div>
                         </div>
-
-                        <div style="display:flex; gap:12px; margin-bottom: 20px;">
-                            <input type="text" id="social-war-search"
-                                placeholder="Search war or battle (e.g., World War II, Battle of Waterloo)..."
-                                style="flex:1; padding:14px 16px; background:rgba(0,0,0,0.4); border:1px solid var(--glass-border); border-radius:10px; color:white; font-size: 0.95rem;">
-                            <button class="btn-primary" style="padding: 14px 24px;" onclick="searchSocial('war')">
-                                <i class="ph ph-magnifying-glass"></i> Search
-                            </button>
+                        <div class="sx-out-body">
+                            <div id="social-char-output" class="sxh-out" data-for="character"></div>
+                            <div id="social-war-output" class="sxh-out" data-for="war"></div>
+                            <div id="social-timing-output" class="sxh-out" data-for="timing"></div>
+                            <div id="social-civ-output" class="sxh-out" data-for="civ"></div>
+                            <div id="social-docs-output" class="sxh-out" data-for="docs"></div>
+                            <div id="social-region-output" class="sxh-out" data-for="region"></div>
                         </div>
-
-                        <details style="margin-bottom: 24px;">
-                            <summary style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; cursor:pointer; list-style:none; outline:none;">
-                                <i class="ph ph-star"></i> Notable Conflicts
-                            </summary>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-war-search').value='World War II'; searchSocial('war')">
-                                    World War II
-                                </button>
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-war-search').value='American Civil War'; searchSocial('war')">
-                                    Civil War
-                                </button>
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-war-search').value='Battle of Thermopylae'; searchSocial('war')">
-                                    Thermopylae
-                                </button>
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-war-search').value='Vietnam War'; searchSocial('war')">
-                                    Vietnam War
-                                </button>
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-war-search').value='D-Day Invasion'; searchSocial('war')">
-                                    D-Day
-                                </button>
-                            </div>
-                        </details>
-
-                        <div id="social-war-output" class="hidden"
-                            style="background:rgba(214, 48, 49, 0.05); padding:24px; border-radius:12px; border:1px solid rgba(214, 48, 49, 0.2); line-height: 1.8;">
-                            <!-- Output injected here via JS -->
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Timing Tab -->
-                <div id="social-tab-timing" class="social-tab-content hidden">
-                    <div class="glass-panel" style="padding: 24px;">
-                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
-                            <div style="width: 40px; height: 40px; background: rgba(0, 184, 148, 0.2); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
-                                <i class="ph ph-clock-clockwise" style="font-size: 1.4rem; color: #00b894;"></i>
-                            </div>
-                            <div>
-                                <h3 style="margin: 0; font-size: 1.1rem;">Events & Eras</h3>
-                                <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Discover pivotal moments and historical periods</p>
-                            </div>
-                        </div>
-
-                        <div style="display:flex; gap:12px; margin-bottom: 20px;">
-                            <input type="text" id="social-timing-search"
-                                placeholder="Search event or era (e.g., Industrial Revolution, 1969 Moon Landing)..."
-                                style="flex:1; padding:14px 16px; background:rgba(0,0,0,0.4); border:1px solid var(--glass-border); border-radius:10px; color:white; font-size: 0.95rem;">
-                            <button class="btn-primary" style="padding: 14px 24px;" onclick="searchSocial('timing')">
-                                <i class="ph ph-magnifying-glass"></i> Search
-                            </button>
-                        </div>
-
-                        <details style="margin-bottom: 24px;">
-                            <summary style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; cursor:pointer; list-style:none; outline:none;">
-                                <i class="ph ph-star"></i> Major Events
-                            </summary>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-timing-search').value='Industrial Revolution'; searchSocial('timing')">
-                                    Industrial Revolution
-                                </button>
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-timing-search').value='Renaissance'; searchSocial('timing')">
-                                    Renaissance
-                                </button>
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-timing-search').value='Moon Landing 1969'; searchSocial('timing')">
-                                    Moon Landing
-                                </button>
-                                <button class="btn-secondary" style="padding: 8px 16px; font-size: 0.85rem;"
-                                    onclick="document.getElementById('social-timing-search').value='Fall of Berlin Wall'; searchSocial('timing')">
-                                    Berlin Wall Fall
-                                </button>
-                            </div>
-                        </details>
-
-                        <div id="social-timing-output" class="hidden"
-                            style="background:rgba(0, 184, 148, 0.05); padding:24px; border-radius:12px; border:1px solid rgba(0, 184, 148, 0.2); line-height: 1.8;">
-                            <!-- Output injected here via JS -->
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Civilizations Tab (v10.5) -->
-                <div id="social-tab-civ" class="social-tab-content hidden">
-                    <div class="glass-panel" style="padding:24px;">
-                        <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-                            <div style="width:40px;height:40px;background:rgba(255,159,67,0.2);border-radius:10px;display:flex;align-items:center;justify-content:center;">
-                                <i class="ph ph-buildings" style="font-size:1.4rem;color:#ff9f43;"></i>
-                            </div>
-                            <div>
-                                <h3 style="margin:0;font-size:1.1rem;">Civilizations &amp; Cultures</h3>
-                                <p style="margin:0;font-size:0.85rem;color:var(--text-muted);">Empires, peoples, and societies that shaped the world</p>
-                            </div>
-                        </div>
-                        <div style="display:flex;gap:12px;margin-bottom:20px;">
-                            <input type="text" id="social-civ-search"
-                                placeholder="Search a civilization (e.g., Roman Empire, Maya, Tang Dynasty)..."
-                                style="flex:1;padding:14px 16px;background:rgba(0,0,0,0.4);border:1px solid var(--glass-border);border-radius:10px;color:white;font-size:0.95rem;">
-                            <button class="btn-primary" style="padding:14px 24px;" onclick="searchSocial('civ')">
-                                <i class="ph ph-magnifying-glass"></i> Search
-                            </button>
-                        </div>
-                        <details style="margin-bottom:24px;">
-                        <summary style="font-size:0.8rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;font-weight:600;cursor:pointer;list-style:none;outline:none;"><i class="ph ph-star"></i> Popular Searches</summary>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-civ-search').value='Roman Empire'; searchSocial('civ')">Roman Empire</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-civ-search').value='Ancient Egypt'; searchSocial('civ')">Ancient Egypt</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-civ-search').value='Mesopotamia'; searchSocial('civ')">Mesopotamia</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-civ-search').value='Maya civilization'; searchSocial('civ')">Maya</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-civ-search').value='Inca Empire'; searchSocial('civ')">Inca</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-civ-search').value='Han Dynasty China'; searchSocial('civ')">Han China</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-civ-search').value='Mali Empire'; searchSocial('civ')">Mali</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-civ-search').value='Byzantine Empire'; searchSocial('civ')">Byzantine</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-civ-search').value='Mongol Empire'; searchSocial('civ')">Mongol</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-civ-search').value='Ottoman Empire'; searchSocial('civ')">Ottoman</button>
-                        </div>
-                        </details>
-                        <div id="social-civ-output" class="hidden"
-                            style="background:rgba(255,159,67,0.05);padding:24px;border-radius:12px;border:1px solid rgba(255,159,67,0.2);line-height:1.8;"></div>
-                    </div>
-                </div>
-
-                <!-- Documents & Speeches Tab (v10.5) -->
-                <div id="social-tab-docs" class="social-tab-content hidden">
-                    <div class="glass-panel" style="padding:24px;">
-                        <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-                            <div style="width:40px;height:40px;background:rgba(108,92,231,0.2);border-radius:10px;display:flex;align-items:center;justify-content:center;">
-                                <i class="ph ph-scroll" style="font-size:1.4rem;color:#a29bfe;"></i>
-                            </div>
-                            <div>
-                                <h3 style="margin:0;font-size:1.1rem;">Documents &amp; Speeches</h3>
-                                <p style="margin:0;font-size:0.85rem;color:var(--text-muted);">Foundational texts, treaties, and addresses that changed the world</p>
-                            </div>
-                        </div>
-                        <div style="display:flex;gap:12px;margin-bottom:20px;">
-                            <input type="text" id="social-docs-search"
-                                placeholder="Search a document (e.g., Magna Carta, Gettysburg Address, UN Charter)..."
-                                style="flex:1;padding:14px 16px;background:rgba(0,0,0,0.4);border:1px solid var(--glass-border);border-radius:10px;color:white;font-size:0.95rem;">
-                            <button class="btn-primary" style="padding:14px 24px;" onclick="searchSocial('docs')">
-                                <i class="ph ph-magnifying-glass"></i> Search
-                            </button>
-                        </div>
-                        <details style="margin-bottom:24px;">
-                        <summary style="font-size:0.8rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;font-weight:600;cursor:pointer;list-style:none;outline:none;"><i class="ph ph-star"></i> Popular Searches</summary>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-docs-search').value='Declaration of Independence'; searchSocial('docs')">Declaration of Independence</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-docs-search').value='US Constitution'; searchSocial('docs')">US Constitution</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-docs-search').value='Magna Carta'; searchSocial('docs')">Magna Carta</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-docs-search').value='Gettysburg Address'; searchSocial('docs')">Gettysburg Address</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-docs-search').value='I Have a Dream speech'; searchSocial('docs')">I Have a Dream</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-docs-search').value='Universal Declaration of Human Rights'; searchSocial('docs')">UDHR</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-docs-search').value='Treaty of Versailles'; searchSocial('docs')">Treaty of Versailles</button>
-                            <button class="btn-secondary" style="padding:8px 16px;font-size:0.85rem;" onclick="document.getElementById('social-docs-search').value='Emancipation Proclamation'; searchSocial('docs')">Emancipation Proclamation</button>
-                        </div>
-                        </details>
-                        <div id="social-docs-output" class="hidden"
-                            style="background:rgba(108,92,231,0.05);padding:24px;border-radius:12px;border:1px solid rgba(108,92,231,0.2);line-height:1.8;"></div>
-                    </div>
+                    </section>
                 </div>
             </div> <!-- Social Studies View End -->
 
@@ -5258,7 +4982,7 @@ if __name__ == '__main__':
         </div>
     </div>
 
-    <script src="script.js?v=20261206v356"></script>
+    <script src="script.js?v=20261207v357"></script>
     <!-- v16.5 — register the PWA service worker (installable + offline) -->
     <script>
         if ('serviceWorker' in navigator) {

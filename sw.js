@@ -1,10 +1,10 @@
-// NEXUS service worker — v24.72
+// NEXUS service worker — v24.73
 // Network-FIRST: online users always get the freshest files (no stale-cache
 // surprises), and a cached copy is kept only as an offline fallback.
 // v24.72: also receives "Share → NEXUS" from the Android share sheet (manifest
 // share_target): the shared files are kept in the 'nexus-share' cache for the app
 // to pick up, then the app is opened at /?share-target=1.
-const CACHE = 'nexus-v24.72';
+const CACHE = 'nexus-v24.73';
 const SHARE = 'nexus-share';
 
 self.addEventListener('install', function (e) {
