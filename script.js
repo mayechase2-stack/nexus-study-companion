@@ -10995,7 +10995,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.74';
+const NEXUS_CURRENT_VERSION = 'v24.75';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -19254,6 +19254,9 @@ IS-IT-A-FUNCTION QUESTIONS ("Determine whether the graph represents a function",
 GRAPH-IT QUESTIONS ("Graph the line y = −⅓x + 2", "Plot…", "Sketch…") — the student must DRAW it; there is usually no line on the grid yet. Do NOT try to read a line off the grid.
   -> "answer" = exactly where to click/plot: start at the y-intercept, then use the slope as rise/run to get 2 more exact gridline points, e.g. "Plot (0, 2), then go down 1 and right 3 to (3, 1), and once more to (6, 0) — draw the line through them." Use points with whole-number coordinates that fit on the visible grid.
   -> set graph.task = "draw", graph.equation = the equation given in the question, graph.points = the points you told them to plot. NEXUS checks every point is really on the line.
+SOLVE A SYSTEM GRAPHICALLY ("Solve the system … graphically", "Plot two lines by clicking the graph", "on the set of axes below"): the student must PLOT BOTH LINES on the interactive graph AND type the solution — the graph is graded too, so typing only the solution scores ZERO.
+  -> "answer" = the clicks for each line, then the solution, e.g. "Line 1 (y = x + 7): click (0, 7) and (−8, −1). Line 2 (y = −½x − 5): click (0, −5) and (−8, −1). Solution: (−8, −1)". Use whole-number points that fit on the visible grid; the crossing point is a good one to reuse.
+  -> set graph.task = "draw", graph.equations = ["y = …", "y = …"] exactly as shown, graph.lines = [[[x,y],[x,y]], [[x,y],[x,y]]] (the two points per line you told them to click), graph.solution = [x, y]. If there is also an answer box, fill blanks/filled as usual. NEXUS checks every point and the crossing with its own calculator.
 DIAGRAM / LABELING: a labeled figure (cell, anatomy, circuit, map, molecule) with parts to identify.
   -> "answer" = the label(s) for the marked part(s), e.g. "A = nucleus, B = mitochondrion".
 DATA TABLE: a table of values to read from or compute with.
@@ -19400,13 +19403,14 @@ NOW ANALYZE THE STUDENT'S SCREEN:`;
         // The answer is only changed when TWO sources agree against it. When they don't
         // line up, nothing is overwritten — the student gets a clear "double-check" note.
         // (v24.44 let a single bad measurement overwrite a good answer with "y = 26".)
-        let _graphRes = null, _graphFixed = false, _graphUnsure = null, _fnRes = null, _drRes = null;
+        let _graphRes = null, _graphFixed = false, _graphUnsure = null, _fnRes = null, _drRes = null, _sysRes = null;
         try {
             // v24.46 — "Graph the line y = …" questions: the student DRAWS it. Never read a line off a blank
             // grid; instead check that every point we tell them to plot is actually on the equation.
-            const _isDraw = !!(ai && ai.graph && typeof ai.graph === 'object' && (String(ai.graph.task || '').toLowerCase() === 'draw'
+            try { _sysRes = _lvSystemPlan(ai, typeof ocrText === 'string' ? ocrText : ''); } catch (_) { _sysRes = null; }   // v24.75 — two lines to plot
+            const _isDraw = !!_sysRes || !!(ai && ai.graph && typeof ai.graph === 'object' && (String(ai.graph.task || '').toLowerCase() === 'draw'
                 || /^\s*(graph|plot|sketch|draw)\b/i.test(String(ai.answer || '').replace(/<[^>]+>/g, ' ')) && !/equation of (the|this) line/i.test(String(ai.answer || ''))));
-            if (_isDraw) {
+            if (_isDraw && !_sysRes) {
                 try {
                     const fD = _lvEqFn(ai.graph.equation);
                     const ptsD = (Array.isArray(ai.graph.points) ? ai.graph.points : []).filter(function (p) { return Array.isArray(p) && isFinite(+p[0]) && isFinite(+p[1]); }).map(function (p) { return [+p[0], +p[1]]; });
@@ -19701,6 +19705,7 @@ NOW ANALYZE THE STUDENT'S SCREEN:`;
                 else { col = '#ffbe5a'; head = '⚠️ Double-check the ' + K + ' before you submit'; body = 'NEXUS\'s readings don\'t agree: ' + [_drRes.B ? 'measured on your screen ' + _e4(_lvFmtInterval(_drRes.B)) : '', _drRes.C ? 'zoomed-in re-read ' + _e4(_lvFmtInterval(_drRes.C)) : ''].filter(Boolean).join('; ') + '. ' + (K === 'domain' ? 'Find the curve\'s far-left and far-right points and count gridlines from 0.' : 'Find the curve\'s lowest and highest points and count gridlines from 0.') + ' Filled dot → [ ], open circle → ( ), arrow → ∞.'; }
                 answerElFinal.insertAdjacentHTML('beforeend', '<div class="nx-mathcheck" style="margin-top:10px;padding:9px 12px;border-radius:9px;border:1px solid ' + col + '55;background:' + col + '14;font-size:0.82rem;line-height:1.55;color:#e6e9f5;"><div style="font-weight:700;color:' + col + ';">' + head + '</div><div>' + body + '</div></div>');
             }
+            if (_sysRes) answerElFinal.insertAdjacentHTML('afterbegin', _lvSystemHtml(_sysRes));   // v24.75 — plot both lines first
             if (_fnRes) {
                 const _e3 = function (t) { return String(t == null ? '' : t).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
                 const FBv = _fnRes.B, FCv = _fnRes.C;
@@ -22290,6 +22295,108 @@ const NEXUS_GRAPHREAD_PROMPT = `You are reading a ZOOMED-IN coordinate graph fro
 5. CHECK: plug every point into your equation. If any point fails, you misread something — re-read and fix it.
 6. If NO line or curve is actually drawn on the grid (a blank grid, or only a single dot), return {"kind":"none","points":[],"equation":null} — never invent one.
 Return ONLY JSON: {"work":"your counting and checks","xStep":1,"yStep":1,"kind":"line|parabola|other","points":[[x,y],[x,y],[x,y],[x,y]],"yIntercept":"exact value","slope":"reduced fraction or null","equation":"y = …  (plain text, fractions like -4/3x)"}`;
+// v24.75 — "SOLVE THE SYSTEM GRAPHICALLY / Plot two lines by clicking the graph" (DeltaMath and co.).
+// These are graded on the GRAPH too, so typing the solution alone scores 0. Work out, from the
+// equations themselves, two clickable whole-number points for EACH line and where they cross.
+function _lvLinFn(eq) {   // a straight line from "y = …" or "ax + by = c" → f(x), or null
+    try {
+        var s = String(eq || '').replace(/[−–—]/g, '-').replace(/½/g, '(1/2)').replace(/⅓/g, '(1/3)').replace(/⅔/g, '(2/3)').replace(/¼/g, '(1/4)').replace(/¾/g, '(3/4)').replace(/[.。]+$/, '').trim();
+        var f = _lvEqFn(s);
+        if (!f) {
+            var m = /^([^=]+)=([^=]+)$/.exec(s.replace(/\s+/g, '')); if (!m || !/y/i.test(s)) return null;
+            var fix = function (t) { return t.replace(/(\d+)\/(\d+)([xy])/g, '($1/$2)$3'); };
+            var L = NxMath.compile(fix(m[1])), R = NxMath.compile(fix(m[2]));
+            if (L.vars.concat(R.vars).some(function (v) { return v !== 'x' && v !== 'y'; })) return null;
+            var g = function (x, y) { return L.fn({ x: x, y: y }) - R.fn({ x: x, y: y }); };
+            f = function (x) { var a = g(x, 0), b = g(x, 1) - a; return Math.abs(b) < 1e-12 ? NaN : -a / b; };
+        }
+        var y0 = f(0), y1 = f(1), y2 = f(2), y7 = f(-7);
+        if (![y0, y1, y2, y7].every(isFinite)) return null;
+        var k = y1 - y0;   // straight lines only
+        if (Math.abs((y2 - y1) - k) > 1e-9 || Math.abs((y0 - y7) - 7 * k) > 1e-7) return null;
+        return { f: f, m: k, b: y0 };
+    } catch (_) { return null; }
+}
+function _lvSystemPlan(ai, ocr) {
+    try {
+        if (!ai) return null;
+        var g = ai.graph && typeof ai.graph === 'object' ? ai.graph : {};
+        var txt = [ai.question, ocr].filter(Boolean).join('\n');
+        var eqs = (Array.isArray(g.equations) ? g.equations : []).map(String).filter(Boolean);
+        var asked = eqs.length >= 2 || /graphical|by graphing|plot (the |both )?(two )?lines|on the (set of )?axes|graph (the|this|each) (system|equations)/i.test(txt);
+        if (!asked) return null;
+        if (eqs.length < 2) {   // pull "y = …" out of the transcribed question
+            var src = String(ai.question || '') + '\n' + String(ocr || '');
+            eqs = (src.replace(/[−–—]/g, '-').match(/y\s*=\s*[-+]?\s*[\d(.]*[\d./()½⅓⅔¼¾\s]*x?(?:\s*[-+]\s*[\d./()½⅓⅔¼¾]+x?)*/gi) || []).map(function (e) { return e.trim(); });
+        }
+        var lines = [], seen = [];
+        eqs.forEach(function (e) {
+            if (lines.length >= 2) return;
+            var L = _lvLinFn(e); if (!L) return;
+            if (seen.some(function (o) { return Math.abs(o.m - L.m) < 1e-9 && Math.abs(o.b - L.b) < 1e-9; })) return;
+            seen.push(L); lines.push({ eq: e.replace(/\s+/g, ' ').replace(/[.,;:]+$/, '').trim().replace(/-/g, '−'), L: L });
+        });
+        if (lines.length < 2) return null;
+        var A = lines[0].L, B = lines[1].L, sol = null, parallel = Math.abs(A.m - B.m) < 1e-12;
+        if (!parallel) { var x = (B.b - A.b) / (A.m - B.m); sol = [x, A.f(x)]; }
+        var R = 9, isInt = function (v) { return Math.abs(v - Math.round(v)) < 1e-9; };
+        var onGrid = function (p) { return isInt(p[0]) && isInt(p[1]) && Math.abs(p[0]) <= R && Math.abs(p[1]) <= R; };
+        var aiLines = Array.isArray(g.lines) ? g.lines : [];
+        lines.forEach(function (ln, i) {
+            var f = ln.L.f;
+            // the AI's own points for this line, if every one of them is really on it
+            var mine = (Array.isArray(aiLines[i]) ? aiLines[i] : []).filter(function (p) { return Array.isArray(p) && isFinite(+p[0]) && isFinite(+p[1]); }).map(function (p) { return [+p[0], +p[1]]; });
+            ln.bad = mine.filter(function (p) { return Math.abs(f(p[0]) - p[1]) > 1e-6; });
+            if (mine.length >= 2 && !ln.bad.length && mine.every(onGrid)) { ln.pts = mine.slice(0, 2); return; }
+            var c = []; for (var xx = -R; xx <= R; xx++) { var yy = f(xx); if (onGrid([xx, yy])) c.push([xx, Math.round(yy)]); }
+            var pick = [];
+            if (sol && onGrid(sol)) pick.push([Math.round(sol[0]), Math.round(sol[1])]);
+            c.slice().sort(function (p, q) { return Math.abs(p[0]) - Math.abs(q[0]); }).forEach(function (p) {
+                if (pick.length < 2 && pick.every(function (q) { return Math.abs(q[0] - p[0]) >= 2; })) pick.push(p);
+            });
+            ln.pts = pick.sort(function (p, q) { return p[0] - q[0]; });
+        });
+        // what the first answer said the solution is (graph.solution, else the last "(a, b)" in the answer)
+        var num = function (t) { t = String(t).replace(/[−–—]/g, '-').replace(/\s+/g, ''); var m = /^(-?\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/.exec(t); return m ? +m[1] / +m[2] : +t; };
+        var aiSol = null;
+        if (Array.isArray(g.solution) && g.solution.length === 2 && g.solution.every(function (v) { return isFinite(num(v)); })) aiSol = [num(g.solution[0]), num(g.solution[1])];
+        else {
+            var at = String(ai.answer || '').replace(/<[^>]+>/g, ' ') + ' ' + (Array.isArray(ai.blanks) ? ai.blanks.map(function (b) { return b && b.answer; }).join(' ') : '');
+            var ms = at.replace(/[−–—]/g, '-').match(/\(\s*-?[\d./]+\s*,\s*-?[\d./]+\s*\)/g);
+            if (ms) { var mm = /\(\s*(-?[\d./]+)\s*,\s*(-?[\d./]+)\s*\)/.exec(ms[ms.length - 1]); aiSol = [num(mm[1]), num(mm[2])]; if (!aiSol.every(isFinite)) aiSol = null; }
+        }
+        var agree = sol && aiSol ? Math.abs(aiSol[0] - sol[0]) < 1e-6 && Math.abs(aiSol[1] - sol[1]) < 1e-6 : null;
+        return { lines: lines, sol: sol, parallel: parallel, same: false, aiSol: aiSol, agree: agree };
+    } catch (_) { return null; }
+}
+function _lvFrac(v) {   // 2.5 → "5/2", -8 → "−8"
+    if (!isFinite(v)) return String(v);
+    var neg = v < 0, a = Math.abs(v), s;
+    if (Math.abs(a - Math.round(a)) < 1e-9) s = String(Math.round(a));
+    else { s = null; for (var d = 2; d <= 12 && !s; d++) { var n = a * d; if (Math.abs(n - Math.round(n)) < 1e-9) s = Math.round(n) + '/' + d; } if (!s) s = String(+a.toFixed(3)); }
+    return (neg ? '−' : '') + s;
+}
+function _lvSystemHtml(r) {
+    var E = function (t) { return String(t == null ? '' : t).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
+    var P = function (p) { return '(' + _lvFrac(p[0]) + ', ' + _lvFrac(p[1]) + ')'; };
+    var warn = r.agree === false;
+    var col = warn ? '#ffbe5a' : '#00cec9';
+    var h = '<div class="nx-mathcheck nx-sysplot" style="margin:0 0 12px;padding:11px 13px;border-radius:10px;border:1px solid ' + col + '66;background:' + col + '14;font-size:0.86rem;line-height:1.6;color:#e6e9f5;">'
+        + '<div style="font-weight:800;color:' + col + ';letter-spacing:0.3px;">📈 Step 1 — plot BOTH lines on the graph (it\'s graded too)</div>';
+    r.lines.forEach(function (ln, i) {
+        h += '<div style="margin-top:6px;"><span style="display:inline-block;min-width:54px;font-weight:700;color:#fff;">Line ' + (i + 1) + '</span> <span style="font-family:\'Fira Code\',monospace;color:#d4fbfa;">' + E(ln.eq) + '</span><br>'
+            + (ln.pts && ln.pts.length >= 2 ? 'Click <strong>' + ln.pts.map(P).join('</strong> then <strong>') + '</strong>' : 'Its points don\'t land on whole numbers inside the grid — plot it from the y-intercept and the slope.')
+            + (ln.bad && ln.bad.length ? ' <span style="color:#ffbe5a;">(NEXUS swapped out ' + ln.bad.map(P).join(', ') + ' — not on this line)</span>' : '') + '</div>';
+    });
+    if (r.parallel) h += '<div style="margin-top:8px;font-weight:700;">The lines are parallel (same slope), so they never cross: <strong>no solution</strong>.</div>';
+    else if (r.sol) {
+        var ok = r.lines.map(function (ln) { return ln.eq.replace(/\s+/g, ' ') + ' → ' + _lvFrac(ln.L.f(r.sol[0])) + ' ✓'; }).join(' · ');
+        h += '<div style="margin-top:8px;"><strong>Step 2 —</strong> they cross at <strong style="color:#fff;font-size:1rem;">' + P(r.sol) + '</strong>: that\'s the solution to type in.</div>'
+            + '<div style="font-size:0.78rem;color:var(--text-muted);">Checked with x = ' + E(_lvFrac(r.sol[0])) + ': ' + E(ok) + '</div>';
+        if (warn) h += '<div style="margin-top:6px;color:#ffbe5a;font-weight:700;">⚠️ The answer below says ' + P(r.aiSol) + ', but these two equations cross at ' + P(r.sol) + '. Check that the equations match your screen before you submit.</div>';
+    }
+    return h + '</div>';
+}
 function _lvEqFn(eq) {   // "y = -4/3x - 4" → function of x (or null)
     try {
         var s = String(eq || '').replace(/[−–—]/g, '-').replace(/\s+/g, '');
@@ -26590,6 +26697,16 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // AUTO-UPDATING UPDATES TAB
 // ============================================
 const UPDATE_LOG = [
+    {
+        version: 'v24.75',
+        date: 'December 10, 2026',
+        tag: 'LIVE VISION · GRAPH SYSTEMS',
+        tagColor: '#00cec9',
+        changes: [
+            'FIXED: "Solve the system graphically / Plot two lines by clicking the graph" questions. Live Vision used to give only the solution, but these are graded on the graph too, so typing the answer alone scored 0. Now it shows "Step 1: plot both lines" with the exact points to click for each line, then where they cross.',
+            'NEXUS works out those points and the crossing from the equations with its own calculator, and swaps out any point that isn\'t on its line. If the first answer\'s solution disagrees with where the lines really cross, you get a warning to check the equations against your screen.',
+        ]
+    },
     {
         version: 'v24.74',
         date: 'December 7, 2026',
