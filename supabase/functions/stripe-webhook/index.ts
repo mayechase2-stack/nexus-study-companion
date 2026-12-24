@@ -52,10 +52,36 @@ async function writeEntitlement(row: {
     headers,
     body: JSON.stringify({ ...row, updated_at: new Date().toISOString() }),
   });
-  await fetch(`${SB_URL}/rest/v1/profiles?id=eq.${row.user_id}`, {
+  // Never touch an OWNER's profile tier — owner (unlimited AI + admin access) outranks
+  // any subscription, so an owner test purchase must not downgrade it to "paid".
+  await fetch(`${SB_URL}/rest/v1/profiles?id=eq.${row.user_id}&tier=neq.owner`, {
     method: "PATCH",
     headers: { ...headers, Prefer: "return=minimal" },
     body: JSON.stringify({ tier: row.tier, modules: row.modules }),
+  });
+}
+
+// Renewal / trial-end date. Stripe's newer API versions moved current_period_end
+// from the subscription onto its items, so read every place it can live and never
+// throw (an exception here used to skip the whole write).
+function periodEnd(sub: any): string | null {
+  const t = sub?.current_period_end ?? sub?.items?.data?.[0]?.current_period_end ?? sub?.trial_end ?? null;
+  return typeof t === "number" && t > 0 ? new Date(t * 1000).toISOString() : null;
+}
+// Write the entitlement from a subscription's REAL state (trialing / active / …).
+async function writeFromSub(sub: any, fallbackUid?: string | null) {
+  const uid = (sub?.metadata?.user_id as string) || fallbackUid;
+  if (!uid) return;
+  const modules = (sub?.metadata?.modules ?? "").split(",").map((m: string) => m.trim()).filter(Boolean);
+  const active = sub.status === "active" || sub.status === "trialing" || sub.status === "past_due";
+  await writeEntitlement({
+    user_id: uid,
+    stripe_customer_id: (typeof sub.customer === "string" ? sub.customer : sub.customer?.id) ?? null,
+    stripe_sub_id: sub.id,
+    tier: active ? "paid" : "free",
+    modules: active ? modules : [],
+    status: sub.status,
+    current_period_end: periodEnd(sub),
   });
 }
 
@@ -77,36 +103,32 @@ Deno.serve(async (req) => {
         const s = event.data.object as Stripe.Checkout.Session;
         const uid = s.client_reference_id ?? (s.metadata?.user_id as string);
         const modules = (s.metadata?.modules ?? "").split(",").map((m) => m.trim()).filter(Boolean);
-        if (uid) {
-          await writeEntitlement({
-            user_id: uid,
-            stripe_customer_id: (s.customer as string) ?? null,
-            stripe_sub_id: (s.subscription as string) ?? null,
-            tier: "paid",
-            modules,
-            status: "active",
-          });
+        if (!uid) break;
+        // Events can arrive in any order. Re-read the subscription from Stripe so a
+        // late checkout.session.completed can't overwrite "trialing" with "active".
+        if (s.subscription) {
+          try {
+            const sub = await stripe.subscriptions.retrieve(s.subscription as string);
+            await writeFromSub(sub, uid);
+            break;
+          } catch (e) {
+            console.error("subscription retrieve failed:", (e as Error).message);
+          }
         }
+        await writeEntitlement({
+          user_id: uid,
+          stripe_customer_id: (s.customer as string) ?? null,
+          stripe_sub_id: (s.subscription as string) ?? null,
+          tier: "paid",
+          modules,
+          status: "active",
+        });
         break;
       }
       // v24.70 — created arrives right after checkout (status "trialing" during the 7-day trial)
       case "customer.subscription.created":
       case "customer.subscription.updated": {
-        const sub = event.data.object as Stripe.Subscription;
-        const uid = sub.metadata?.user_id as string;
-        const modules = (sub.metadata?.modules ?? "").split(",").map((m) => m.trim()).filter(Boolean);
-        if (uid) {
-          const active = sub.status === "active" || sub.status === "trialing";
-          await writeEntitlement({
-            user_id: uid,
-            stripe_customer_id: sub.customer as string,
-            stripe_sub_id: sub.id,
-            tier: active ? "paid" : "free",
-            modules: active ? modules : [],
-            status: sub.status,
-            current_period_end: new Date(sub.current_period_end * 1000).toISOString(),
-          });
-        }
+        await writeFromSub(event.data.object);
         break;
       }
       case "customer.subscription.deleted": {
@@ -126,7 +148,9 @@ Deno.serve(async (req) => {
       }
       case "invoice.payment_failed": {
         const inv = event.data.object as Stripe.Invoice;
-        const uid = (inv.subscription_details?.metadata?.user_id as string) ?? null;
+        // Newer Stripe API versions moved subscription_details under invoice.parent.
+        const uid = ((inv as any).subscription_details?.metadata?.user_id
+          ?? (inv as any).parent?.subscription_details?.metadata?.user_id ?? null) as string | null;
         if (uid) {
           await fetch(`${SB_URL}/rest/v1/subscriptions?user_id=eq.${uid}`, {
             method: "PATCH",
