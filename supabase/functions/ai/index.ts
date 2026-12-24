@@ -20,8 +20,11 @@
 //   ANON_MONTHLY_LIMIT        (optional, default 10)    — anonymous/unverified email (trial)
 //   FREE_MONTHLY_LIMIT        (optional, default 1500)  — email-verified free accounts
 //   PAID_MONTHLY_LIMIT        (optional, default 6000)  — paid accounts
-//   PER_MIN_LIMIT             (optional, default 12)
-//   IP_PER_MIN_LIMIT          (optional, default 20)
+//   PAID_LAUNCH               (optional, default false) — turns on the FREE daily limits
+//   FREE_DAILY_LIMIT          (optional, default 30)    — AI calls per day, free accounts (Math Lab = 3 per problem)
+//   FREE_DAILY_VISION_LIMIT   (optional, default 5)     — picture calls per day, free accounts
+//   PER_MIN_LIMIT             (optional, default 24)
+//   IP_PER_MIN_LIMIT          (optional, default 150 — schools share one IP)
 //
 // How the limits work together (see docs/BACKEND_SETUP.md for the full reasoning):
 //   - PER_MIN / IP_PER_MIN are the real script-stopper — a burst can't exceed them.
@@ -46,17 +49,22 @@ const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 // near-free to mint, so gating them entirely is the strongest account-farming
 // defense. To re-enable a small taster later, raise this (e.g. 2) — via the
 // ANON_MONTHLY_LIMIT secret in Supabase, no redeploy needed.
-// v24.18 — server-side entitlement (build-your-plan) enforcement. OFF by default
-// so the free beta is unaffected; set ENFORCE_MODULES=true in this function's
-// Secrets at paid launch (no redeploy needed) to make the paywall real. When on,
-// a request tagged with a `module` the user doesn't own (per profiles.modules) is
-// refused here — the client UI can be bypassed, this cannot.
-const ENFORCE_MODULES = (Deno.env.get("ENFORCE_MODULES") ?? "false").toLowerCase() === "true";
+// v24.76 — ONE PLAN (Free + NEXUS Plus) replaced build-your-plan modules, so the
+// old ENFORCE_MODULES module lock is GONE: it refused any account that owned no
+// modules, which under one-plan pricing is every free student. The paywall is now
+// the FREE DAILY LIMIT below. It is OFF during the beta; set PAID_LAUNCH=true in
+// this function's Secrets on launch day (no redeploy needed). Needs migration 0014.
+const PAID_LAUNCH = (Deno.env.get("PAID_LAUNCH") ?? "false").toLowerCase() === "true";
+const FREE_DAILY = parseInt(Deno.env.get("FREE_DAILY_LIMIT") ?? "30", 10);
+const FREE_DAILY_VISION = parseInt(Deno.env.get("FREE_DAILY_VISION_LIMIT") ?? "5", 10);
 const ANON_MONTHLY = parseInt(Deno.env.get("ANON_MONTHLY_LIMIT") ?? "0", 10);
 const FREE_MONTHLY = parseInt(Deno.env.get("FREE_MONTHLY_LIMIT") ?? "1500", 10);
 const PAID_MONTHLY = parseInt(Deno.env.get("PAID_MONTHLY_LIMIT") ?? "6000", 10);
-const PER_MIN = parseInt(Deno.env.get("PER_MIN_LIMIT") ?? "12", 10);
-const IP_PER_MIN = parseInt(Deno.env.get("IP_PER_MIN_LIMIT") ?? "20", 10);
+// v24.76 — was 12/20. One Math Lab problem = 3 AI calls (answer + exact check + one more), so 12/min
+// tripped "going a little fast" for a student working at normal speed; and a whole class on
+// one school network shares ONE IP, so 20/min per IP blocked classrooms. Secrets override.
+const PER_MIN = parseInt(Deno.env.get("PER_MIN_LIMIT") ?? "24", 10);
+const IP_PER_MIN = parseInt(Deno.env.get("IP_PER_MIN_LIMIT") ?? "150", 10);
 // v19.3 — per-IP MONTHLY cap for the unverified tier (anti account-farming:
 // clearing the browser mints a fresh anon account, but they share an IP). Only
 // applied to unverified callers; a verified email escapes it entirely. Requires
@@ -86,8 +94,7 @@ const EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "max"]);
 // Reasoning models take max_completion_tokens (which ALSO pays for the hidden
 // thinking) and reject a custom temperature.
 function isReasoningModel(m: string) { return /^(gpt-6|gpt-5|o\d)/.test(m); }
-// Must match NEXUS_MODULES ids in script.js (the build-your-plan catalog).
-const KNOWN_MODULES = new Set(["homework", "learn", "capture", "practice", "visual", "writing", "companion", "boosters"]);
+
 const MAX_BODY_BYTES = 3_000_000;  // ~3 MB — detailed Live Vision graph screenshots can exceed 600 KB; still blocks true abuse
 const MAX_OUTPUT_TOKENS = 1500;
 
@@ -233,33 +240,8 @@ Deno.serve(async (req) => {
     if (ef && EFFORTS.has(ef)) effort = ef;
   }
 
-  // ── Entitlement (build-your-plan) enforcement ──────────────────────────
-  // Only active once ENFORCE_MODULES is turned on (paid launch). A request the
-  // client tags with a `module` the user hasn't bought is refused server-side,
-  // so unlocking a tab in the browser devtools gets you nothing. Owners bypass.
-  // v24.39 — CLOSED THE UNTAGGED BYPASS. Before, a request with NO module tag
-  // (or a made-up one) skipped this check entirely, so anyone could strip the
-  // tag from a direct POST and get AI without a plan. Now an untagged / unknown
-  // tag is only allowed for an account that owns at least one module (e.g. a
-  // paying student asking from Home); an account with no plan is refused.
-  if (ENFORCE_MODULES && tier !== "owner") {
-    const rawModule = typeof body?.module === "string" ? body.module : "";
-    const reqModule = KNOWN_MODULES.has(rawModule) ? rawModule : "";
-    if (!reqModule && ownedModules.length === 0) {
-      return json({
-        error: "Pick a plan to keep using NEXUS AI. Build your plan from any locked feature.",
-        reason: "module_locked",
-        module: "",
-      }, 403);
-    }
-    if (reqModule && ownedModules.indexOf(reqModule) < 0) {
-      return json({
-        error: "This is part of a module you haven't added to your plan yet. Add it to keep using this feature.",
-        reason: "module_locked",
-        module: reqModule,
-      }, 403);
-    }
-  }
+  // ── Entitlement ──────────────────────────────────────────────────────
+  // (v24.76: removed — see PAID_LAUNCH above. The free daily limit runs after ai_gate.)
 
   // STRICT no-email gate (v19.7b): when monthlyLimit is 0 — i.e. ANON_MONTHLY=0
   // and the caller is neither owner nor paid nor email-verified — block right
@@ -342,6 +324,40 @@ Deno.serve(async (req) => {
     return json({ error: msg, reason }, 429);
   }
 
+  // ── 4b. Free daily limit (v24.76, paid launch only) ───────────────────
+  // Free accounts get FREE_DAILY AI calls and FREE_DAILY_VISION picture calls per
+  // day (midnight US Central). Plus and owner accounts skip it. If migration 0014
+  // isn't run yet the RPC errors and we FAIL OPEN (AI keeps working, no daily cap)
+  // rather than locking every student out.
+  let dayUsed: number | null = null;
+  let dayLimit: number | null = null;
+  if (PAID_LAUNCH && tier === "free") {
+    try {
+      const dr = await fetch(`${SB_URL}/rest/v1/rpc/ai_daily_gate`, {
+        method: "POST",
+        headers: gateHeaders,
+        body: JSON.stringify({ p_day_limit: FREE_DAILY, p_vision_limit: FREE_DAILY_VISION, p_is_vision: !!hasImage }),
+      });
+      if (dr.ok) {
+        const dg = await dr.json();
+        dayUsed = typeof dg?.day === "number" ? dg.day : null;
+        dayLimit = FREE_DAILY;
+        if (dg && dg.allowed === false && (dg.reason === "day_limit" || dg.reason === "day_vision_limit")) {
+          return json({
+            error: dg.reason === "day_vision_limit"
+              ? `You've used today's ${FREE_DAILY_VISION} free picture scans (Live Vision and photos). They reset at midnight Central time — or get NEXUS Plus for no daily limit.`
+              : `You've used today's ${FREE_DAILY} free AI answers. They reset at midnight Central time — or get NEXUS Plus for no daily limit.`,
+            reason: "day_limit",
+          }, 429);
+        }
+      } else {
+        console.error("ai_daily_gate unavailable (run migration 0014):", dr.status);
+      }
+    } catch (e) {
+      console.error("ai_daily_gate error:", (e as Error).message);
+    }
+  }
+
   // ── 5. Input moderation (FAIL-CLOSED) ──────────────────────────────────
   // Student's words only (fall back to everything if a feature sent no user turn).
   const mod = await moderate(userText || text);
@@ -419,5 +435,5 @@ Deno.serve(async (req) => {
     }
   }
 
-  return json({ content, used: gate?.month ?? null, limit: monthlyLimit, model });
+  return json({ content, used: gate?.month ?? null, limit: monthlyLimit, model, dayUsed, dayLimit });
 });

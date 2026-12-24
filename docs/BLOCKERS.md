@@ -39,14 +39,11 @@ between "working free beta" and "charging money / running at scale."
    accounts, COPPA's verifiable-parental-consent machinery isn't needed. Self-drafted Privacy Policy and
    Terms are live (privacy.html / terms.html). Remaining: optional attorney review; decide whether to
    publish an operator legal name + mailing address; run migration 0011 (retention purge).
-4. **Stripe live mode** — currently test/sandbox only. Needs: business + bank verification,
-   deploy the `checkout` and `stripe-webhook` Edge Functions, live-mode keys.
-5. **Per-module entitlement gating** — ✅ CODE DONE (v298 + v24.39). The `ai` function refuses a
-   module the account didn't buy, and (v24.39) also refuses UNTAGGED requests from an account
-   with no plan — previously stripping the `module` tag from a direct POST skipped the check.
-   Still OFF during beta: **you** deploy the updated `ai` function and set `ENFORCE_MODULES=true`
-   at paid launch (LAUNCH_RUNBOOK Phase 5). Residual: a paying user could strip tags to reach a
-   module they didn't buy, bounded by PAID_MONTHLY — acceptable for v1.
+4. **Stripe live mode** — TEST MODE DONE 2026-12-24 (functions deployed, end-to-end test purchase passed).
+   Remaining: business + bank verification, then live product/prices/webhook + live secrets (LAUNCH_RUNBOOK Phase 2).
+5. **Free daily limit** — the old per-module ENFORCE_MODULES gate is REMOVED (v24.76): under one-plan pricing it
+   would have blocked every free account. Replacement: migration 0014 + ai function daily cap for free accounts
+   (FREE_DAILY_LIMIT / FREE_DAILY_VISION_LIMIT), off until the ai secret PAID_LAUNCH=true.
 6. **Privacy policy page live** — ✅ DONE (v24.48): full public pages at nexusasc.com/privacy.html and
    /terms.html; the in-app modal loads the same pages. Matches real data flows (opt-in anonymous usage
    stats, opt-in leaderboard, retention schedule in docs/DATA_RETENTION_SCHEDULE.md).
@@ -60,7 +57,7 @@ between "working free beta" and "charging money / running at scale."
 8. **Single maintainer / bus factor** — built + run by one person.
 9. **Monitoring** — only client-side error logging (`client_errors`). No uptime/alerting.
 10. **Security** — client-side owner PIN backdoor is plaintext in `script.js` (kept by
-    choice); entitlements server-enforced once ENFORCE_MODULES=true; no formal pen-test.
+    choice); free daily limit server-enforced once PAID_LAUNCH=true; no formal pen-test.
 
 ---
 

@@ -75,7 +75,17 @@ Deno.serve(async (req) => {
 
   // 2a. Status (for Settings → Manage my plan)
   if (body?.action === "status") {
-    return json({ tier: existing?.tier ?? "free", status: existing?.status ?? "none", renews: existing?.current_period_end ?? null });
+    // v24.76 — ask Stripe whether the plan is set to end (canceled in the billing
+    // portal but still paid/trialing until the period ends), so the app says
+    // "ends Dec 31" instead of "renews Dec 31". Best effort: falls back to the row.
+    let cancels = false;
+    if (existing?.stripe_sub_id && live) {
+      try {
+        const sub: any = await stripe.subscriptions.retrieve(existing.stripe_sub_id);
+        cancels = !!(sub.cancel_at_period_end || sub.cancel_at);
+      } catch { /* keep the stored answer */ }
+    }
+    return json({ tier: existing?.tier ?? "free", status: existing?.status ?? "none", renews: existing?.current_period_end ?? null, cancels });
   }
 
   // 2b. Billing portal: cancel, switch monthly ↔ yearly, update card, invoices
