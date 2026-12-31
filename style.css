@@ -4929,6 +4929,25 @@ mark.nxe-fix { background: rgba(0,206,201,0.22); color: #fff; border-radius: 3px
 .nxpl-signup { display: grid; gap: 10px; padding-top: 8px; }
 .nxpl-signup .nxpl-card b { font-size: 0.9rem; }
 @media (max-width: 520px) { .nxpl-cards, .nxpl-feats { grid-template-columns: minmax(0, 1fr); } }
+/* v24.77 — NxRef: invite a friend */
+.nxrf-dialog { max-width: 480px; }
+.nxrf-dialog #nxrf-body { display: flex; flex-direction: column; gap: 12px; }
+.nxrf-hero { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 12px; background: rgba(0,184,148,0.10); border: 1px solid rgba(85,239,196,0.35); color: #d8dce5; font-size: 0.88rem; line-height: 1.5; }
+.nxrf-hero b { display: block; color: #fff; font-size: 1rem; margin-bottom: 2px; }
+.nxrf-hero strong { color: #55efc4; }
+.nxrf-gift { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, #00b894, #00CEC9); color: #fff; font-size: 1.3rem; }
+.nxrf-lbl { color: var(--text-muted); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.3px; }
+.nxrf-linkrow { display: flex; gap: 8px; margin-top: -6px; }
+.nxrf-linkrow input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.05); color: #fff; font-size: 0.86rem; font-family: inherit; }
+.nxrf-copy { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(85,239,196,0.45); background: rgba(0,184,148,0.14); color: #55efc4; font-weight: 700; cursor: pointer; }
+.nxrf-status, .nxrf-note { padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--glass-border); color: #d8dce5; font-size: 0.85rem; line-height: 1.5; }
+.nxrf-note { display: flex; gap: 8px; align-items: center; }
+.nxrf-later { align-self: center; background: none; border: none; color: var(--text-muted); font-size: 0.86rem; cursor: pointer; padding: 4px 10px; text-decoration: underline; }
+.nxrf-entry { width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px dashed rgba(85,239,196,0.5); background: rgba(0,184,148,0.08); color: #d8dce5; font-size: 0.86rem; cursor: pointer; text-align: left; }
+.nxrf-entry > i:first-child { color: #55efc4; font-size: 1.1rem; }
+.nxrf-entry strong { color: #55efc4; }
+.nxrf-entry > i:last-child { margin-left: auto; color: var(--text-muted); }
+.nxrf-dialog .nxpl-fine a { color: #55efc4; }
 
 /* v24.71 — NxSnap photo flow + phone tab bar */
 .nxsnap { position: fixed; inset: 0; z-index: 1000080; display: flex; align-items: center; justify-content: center; background: rgba(4,5,12,0.82); backdrop-filter: blur(8px); padding: 16px; }

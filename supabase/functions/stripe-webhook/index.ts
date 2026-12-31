@@ -68,12 +68,84 @@ function periodEnd(sub: any): string | null {
   const t = sub?.current_period_end ?? sub?.items?.data?.[0]?.current_period_end ?? sub?.trial_end ?? null;
   return typeof t === "number" && t > 0 ? new Date(t * 1000).toISOString() : null;
 }
+// ── v24.77 — Invite a friend: $10 off one yearly payment (max one per account) ──
+// The coupon is created in Stripe automatically the first time it's needed, so it
+// works in test mode and live mode with no dashboard setup.
+const REFERRAL_COUPON = "nexus-invite-10";
+const SB_HEADERS = { "Content-Type": "application/json", apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
+async function sbGet(path: string): Promise<any[]> {
+  const r = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: SB_HEADERS });
+  return r.ok ? await r.json() : [];
+}
+async function sbPatch(path: string, body: unknown): Promise<any[]> {
+  const r = await fetch(`${SB_URL}/rest/v1/${path}`, {
+    method: "PATCH",
+    headers: { ...SB_HEADERS, Prefer: "return=representation" },
+    body: JSON.stringify(body),
+  });
+  return r.ok ? await r.json() : [];
+}
+async function ensureCoupon() {
+  try { await stripe.coupons.retrieve(REFERRAL_COUPON); return; } catch { /* create it */ }
+  try {
+    await stripe.coupons.create({ id: REFERRAL_COUPON, amount_off: 1000, currency: "usd", duration: "once", name: "Friend invite — $10 off" });
+  } catch (e) {
+    // Another event may have created it at the same moment — fine if it exists now.
+    await stripe.coupons.retrieve(REFERRAL_COUPON).catch(() => { throw e; });
+  }
+}
+const isLive = (s: string) => s === "active" || s === "trialing" || s === "past_due";
+const isYearly = (sub: any) => sub?.items?.data?.[0]?.price?.recurring?.interval === "year";
+
+// Put a waiting reward on this YEARLY subscription (the next yearly payment is $10 less).
+// Monthly plans keep the reward waiting until the person switches to yearly.
+async function applyPendingReward(uid: string, sub: any) {
+  if (!sub?.id || !isLive(sub.status) || !isYearly(sub)) return;
+  // Claim the reward first (only one event can win), then tell Stripe.
+  const won = await sbPatch(`referral_rewards?user_id=eq.${uid}&applied_at=is.null`, { applied_at: new Date().toISOString(), applied_to: sub.id });
+  if (!won.length) return;   // no reward waiting (or already used)
+  try {
+    await ensureCoupon();
+    const keep = (sub.discounts ?? []).map((d: any) => ({ discount: typeof d === "string" ? d : d.id })).filter((d: any) => d.discount);
+    await stripe.subscriptions.update(sub.id, { discounts: [...keep, { coupon: REFERRAL_COUPON }], proration_behavior: "none" } as any);
+  } catch (e) {
+    console.error("referral discount failed — reward kept for next time:", (e as Error).message);
+    await sbPatch(`referral_rewards?user_id=eq.${uid}`, { applied_at: null, applied_to: null });
+  }
+}
+
+// The invited friend just made their first real payment → the inviter earns $10 off.
+async function qualifyReferral(inviteeUid: string) {
+  const rows = await sbPatch(`referrals?invitee_id=eq.${inviteeUid}&qualified_at=is.null`, { qualified_at: new Date().toISOString() });
+  const referrer = rows?.[0]?.referrer_id as string | undefined;
+  if (!referrer) return;
+  // One reward per account, ever (primary key on user_id) — later invites don't add more.
+  await fetch(`${SB_URL}/rest/v1/referral_rewards`, {
+    method: "POST",
+    headers: { ...SB_HEADERS, Prefer: "resolution=ignore-duplicates,return=minimal" },
+    body: JSON.stringify({ user_id: referrer, invitee_id: inviteeUid }),
+  });
+  // If the inviter already has a yearly plan, put the $10 on it now.
+  const s = (await sbGet(`subscriptions?user_id=eq.${referrer}&select=stripe_sub_id,status`))?.[0];
+  if (s?.stripe_sub_id && isLive(s.status)) {
+    try { await applyPendingReward(referrer, await stripe.subscriptions.retrieve(s.stripe_sub_id)); }
+    catch (e) { console.error("referrer subscription lookup failed:", (e as Error).message); }
+  }
+}
+
 // Write the entitlement from a subscription's REAL state (trialing / active / …).
 async function writeFromSub(sub: any, fallbackUid?: string | null) {
   const uid = (sub?.metadata?.user_id as string) || fallbackUid;
   if (!uid) return;
+  // Invites (best effort — never block the entitlement write).
+  try {
+    if (sub.status === "active") await qualifyReferral(uid);   // "active" = paid (trial is "trialing")
+    await applyPendingReward(uid, sub);
+  } catch (e) {
+    console.error("referral step failed:", (e as Error).message);
+  }
   const modules = (sub?.metadata?.modules ?? "").split(",").map((m: string) => m.trim()).filter(Boolean);
-  const active = sub.status === "active" || sub.status === "trialing" || sub.status === "past_due";
+  const active = isLive(sub.status);
   await writeEntitlement({
     user_id: uid,
     stripe_customer_id: (typeof sub.customer === "string" ? sub.customer : sub.customer?.id) ?? null,

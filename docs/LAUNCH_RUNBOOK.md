@@ -19,10 +19,11 @@ Chase does dashboard steps (and types every secret himself). Claude does code, t
 
 ## Phase 1 — Before launch (Chase)
 1. [ ] **Stripe → Activate payments** (business details, identity, bank for payouts). Can take days — start early.
-2. [ ] **Supabase → SQL Editor:** run `supabase/migrations/0014_daily_free_limits.sql` (the daily counter). Safe to re-run.
+2. [x] **Supabase → SQL Editor:** ran `supabase/migrations/0014_daily_free_limits.sql` (the daily counter; table renamed `ai_free_daily` — an old 0001 view already uses the name `ai_daily`). Done 2026-12-26.
 3. [ ] **Redeploy `ai`** (Edge Functions → ai → Code → paste `supabase/functions/ai/index.ts` → Deploy). Safe during beta: the daily limit stays off until `PAID_LAUNCH=true`.
 4. [ ] **Redeploy `checkout`** (same steps, `supabase/functions/checkout/index.ts`) — adds "ends Dec 31" vs "renews" after a cancel.
-5. [ ] Decide the free daily limits (defaults: **30 AI calls/day ≈ 10 Math Lab problems** (each is 3 calls), **5 picture scans/day** (1 call each)). Change any time with the `ai` secrets `FREE_DAILY_LIMIT` / `FREE_DAILY_VISION_LIMIT` — no redeploy.
+5. [x] Free daily limits DECIDED 2026-12-26: **30 AI calls/day ≈ 10 Math Lab problems** (each is 3 calls), of which **3 can be picture scans** (1 call each). These are the code defaults. Change any time with the `ai` secrets `FREE_DAILY_LIMIT` / `FREE_DAILY_VISION_LIMIT` — no redeploy.
+6. [ ] **Invite a friend (v24.77):** run `supabase/migrations/0015_referrals.sql` in the SQL Editor, then **redeploy `stripe-webhook`** (`supabase/functions/stripe-webhook/index.ts`, keep Verify JWT **off**). Rules (Chase, 2026-12-26): inviter gets **$10 off one yearly payment** once a friend they invited makes their **first paid** Plus payment; **max one reward per account**; friend gets nothing extra (normal 7-day trial). The Stripe coupon `nexus-invite-10` is created automatically by the webhook (test and live). No new webhook events needed.
 
 ## Phase 2 — Launch day: Stripe LIVE mode (Chase)
 In Stripe, switch off Test mode / sandbox, then repeat what we did in test:

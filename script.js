@@ -546,7 +546,7 @@ window._nexusCareModal = _nexusCareModal;
 // flashcards, notes, practice results, settings) — never these. They are skipped on upload, skipped on
 // download, and stripped from the cloud copy on every sync (removes what older versions uploaded).
 // Keep this list in sync with supabase/migrations/0012_strip_personal_sync.sql and privacy.html.
-const _NX_PRIVATE_KEYS = ['nexus_device_session_id', 'nx_course_sync', 'nx_sent_batches', 'nx_math_tool', 'nx_math_scratch', 'nx_sci_branch', 'nx_hist_tab', 'nx_model_override', 'nx_reasoning_effort', 'nxlab_', 'nxflab_', 'nx_daylimit_offer_', 'user_dob_', 'auth_email', 'parental_consent_', 'pending_receipt_email', 'emailjs_', 'openai_api_key',
+const _NX_PRIVATE_KEYS = ['nexus_device_session_id', 'nx_course_sync', 'nx_sent_batches', 'nx_math_tool', 'nx_math_scratch', 'nx_sci_branch', 'nx_hist_tab', 'nx_model_override', 'nx_reasoning_effort', 'nxlab_', 'nxflab_', 'nx_daylimit_offer_', 'nx_ref_', 'user_dob_', 'auth_email', 'parental_consent_', 'pending_receipt_email', 'emailjs_', 'openai_api_key',
     'user_history', 'recent_activities', 'tutor_session', 'teaching_board_session', 'teaching_board_archive',
     'companion_memory', 'companion_chat', 'nexus_mem_turns', 'nexus_profile_mem', 'companion_linked_session',
     'user_profile_pic', 'profile_bio', 'nexus_error_log', 'lib_shelf', 'nexus_classes', 'nexus_active_class', 'quick_note_draft', 'scan_',
@@ -11019,7 +11019,7 @@ function renderSuggestionsPage() {
 // One global Updates badge + per-feature badges that flag a tab when its
 // content was updated in a version the user hasn't seen yet.
 // ════════════════════════════════════════════════════════════════════
-const NEXUS_CURRENT_VERSION = 'v24.76';
+const NEXUS_CURRENT_VERSION = 'v24.77';
 
 // Map of feature id (matches sidebar tab id) → version that last meaningfully changed it.
 // Bump entries here whenever you ship a feature update. The badge auto-pops on the
@@ -26722,6 +26722,16 @@ function generateSimulatedAchievements(problems, streak, xp) {
 // ============================================
 const UPDATE_LOG = [
     {
+        version: 'v24.77',
+        date: 'December 26, 2026',
+        tag: 'INVITE A FRIEND',
+        tagColor: '#55efc4',
+        changes: [
+            'Invite a friend, save $10: share your invite link, and when a friend you invite becomes a NEXUS Plus member, your yearly plan costs $10 less ($49.99 instead of $59.99). One $10 reward per account. Find it in Settings → Invite friends or on the NEXUS Plus screen — new members also get the choice right after the welcome tour.',
+            'The Terms and Privacy Policy now explain NEXUS Plus pricing and how invites work.',
+        ]
+    },
+    {
         version: 'v24.76',
         date: 'December 24, 2026',
         tag: 'NEXUS PLUS · BEHIND THE SCENES',
@@ -40368,6 +40378,7 @@ var NxPlan = (function () {
         var h = '<div class="nxpl-status"><i class="ph ' + (plus || owner ? 'ph-crown' : 'ph-user-circle') + '"></i> ' + E(line) + '</div>';
         h += '<div class="nxpl-cards">' + card('monthly', 'Monthly', price(P.monthly), '/month', 'Cancel anytime', false) + card('yearly', 'Yearly', price(P.yearly), '/year', 'Save ' + P.save + '% · ' + price(P.yearly / 12) + '/mo', true) + '</div>';
         h += '<ul class="nxpl-feats"><li><i class="ph ph-infinity"></i> No daily limit on AI help</li><li><i class="ph ph-eye"></i> No daily limit on Live Vision</li><li><i class="ph ph-robot"></i> AI companion &amp; every shop item</li><li><i class="ph ph-books"></i> Courses from your own notes</li></ul>';
+        h += '<button class="nxrf-entry" onclick="NxRef.open()"><i class="ph ph-gift"></i><span>Invite a friend — get <strong>$10 off</strong> the yearly plan</span><i class="ph ph-caret-right"></i></button>';
         var btn;
         if (plus && !owner) btn = '<button class="nxpl-go" id="nxpl-go" onclick="NxPlan.portal()"><i class="ph ph-gear"></i> Manage billing</button><small class="nxpl-fine">Cancel, switch monthly ↔ yearly, or update your card.</small>';
         else if (beta() && !owner) btn = '<button class="nxpl-go" disabled><i class="ph ph-hourglass"></i> Coming soon — free for now</button><small class="nxpl-fine">NEXUS is free during the beta. We\'ll email you before paid plans start; you\'re never charged unless you choose a plan.</small>';
@@ -40427,6 +40438,152 @@ window._signupSelectedModules = function () { return NEXUS_MODULES.filter(functi
         return r;
     };
 })();
+
+// ════════════════════════════════════════════════════════════════════════
+// v24.77 — NxRef: INVITE A FRIEND → $10 off NEXUS Plus Yearly (max $10 per account).
+//   • Every real (email/Google) account gets one invite link: nexusasc.com/?ref=CODE
+//   • Someone new opens it and signs in → recorded as your invite (server checks
+//     they've never had a subscription and aren't you).
+//   • When that friend becomes a PAYING Plus member (after their free trial), the
+//     stripe-webhook puts $10 off your next yearly payment. One reward per account.
+//   • New users get the choice right after the welcome tour ("Invite friends" /
+//     "Maybe later"); it's always in the plan screen and Settings too.
+// Backend: migration 0015 (referral_my_info / referral_claim) + stripe-webhook.
+// ════════════════════════════════════════════════════════════════════════
+var NxRef = (function () {
+    var KEY = 'nx_ref_code', OFFER = 'nx_ref_offer';
+    var $ = function (id) { return document.getElementById(id); };
+    var E = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    var beta = function () { return typeof FREE_BETA !== 'undefined' && FREE_BETA; };
+    var ls = {
+        get: function (k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+        set: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
+        del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
+    };
+    async function session() {
+        try {
+            if (!nexusSB && typeof _initSupabase === 'function') _initSupabase();
+            if (!nexusSB) return null;
+            var s = await nexusSB.auth.getSession(), ses = s && s.data && s.data.session;
+            return ses && ses.user && !ses.user.is_anonymous ? ses : null;
+        } catch (_) { return null; }
+    }
+    function link(code) { return 'https://nexusasc.com/?ref=' + encodeURIComponent(code); }
+
+    // 1. Opened from someone's invite link → remember the code (30 days) and tidy the URL.
+    function capture() {
+        try {
+            var p = new URLSearchParams(location.search), c = (p.get('ref') || '').trim().toUpperCase();
+            if (!c) return;
+            if (/^[A-Z0-9]{6,12}$/.test(c)) ls.set(KEY, JSON.stringify({ c: c, t: Date.now() }));
+            p.delete('ref');
+            var q = p.toString();
+            history.replaceState({}, '', location.pathname + (q ? '?' + q : '') + location.hash);
+        } catch (_) {}
+    }
+    // 2. Once they're signed in with a real account, tell the server who invited them.
+    var claiming = false;
+    async function claim() {
+        if (claiming) return;
+        var raw = ls.get(KEY); if (!raw) return;
+        var v; try { v = JSON.parse(raw); } catch (_) { ls.del(KEY); return; }
+        if (!v || !v.c || Date.now() - (v.t || 0) > 30 * 864e5) { ls.del(KEY); return; }
+        if (!(await session())) return;   // keep it until they sign in
+        claiming = true;
+        try {
+            var r = await nexusSB.rpc('referral_claim', { p_code: v.c });
+            if (r.error) return;           // server not ready / offline — try again next time
+            if (r.data === 'sign_in') return;
+            ls.del(KEY);
+            if (r.data === 'ok') showToast('🎉 You joined from a friend\'s invite — welcome to NEXUS!', 'success', 5000);
+        } catch (_) { /* try again next load */ } finally { claiming = false; }
+    }
+    // 3. The invite screen.
+    var S = { info: null, err: '' };
+    function body(first) {
+        var i = S.info, h = '';
+        h += '<div class="nxrf-hero"><div class="nxrf-gift"><i class="ph ph-gift"></i></div><div><b>Get $10 off NEXUS Plus Yearly</b><span>When a friend you invite becomes a NEXUS Plus member, your yearly plan costs <strong>$10 less</strong> — $49.99 instead of $59.99.</span></div></div>';
+        if (S.err === 'sign_in') {
+            h += '<div class="nxrf-note"><i class="ph ph-user-circle"></i> Sign in with your email or Google account to get your invite link.</div>';
+        } else if (S.err) {
+            h += '<div class="nxrf-note"><i class="ph ph-wifi-slash"></i> ' + E(S.err) + '</div>';
+        } else if (!i) {
+            h += '<div class="nxrf-note"><i class="ph ph-spinner ph-spin"></i> Getting your invite link…</div>';
+        } else {
+            h += '<label class="nxrf-lbl" for="nxrf-link">Your invite link</label><div class="nxrf-linkrow"><input id="nxrf-link" readonly value="' + E(link(i.code)) + '" onclick="this.select()"><button class="nxrf-copy" onclick="NxRef.copy()"><i class="ph ph-copy"></i> Copy</button></div>';
+            h += '<button class="nxpl-go" onclick="NxRef.share()"><i class="ph ph-share-network"></i> Share my invite link</button>';
+            var rw = i.reward === 'applied' ? '✅ Your $10 is on your yearly plan — your next yearly payment is $10 less.'
+                : i.reward === 'earned' ? '🎁 You earned $10 off! It\'s used on your next yearly payment (switch to yearly any time in Manage billing).'
+                : (i.invited > 0 ? i.invited + ' friend' + (i.invited === 1 ? '' : 's') + ' joined from your link' + (i.paid ? ' · ' + i.paid + ' became Plus' : ' · waiting for one to become a Plus member') + '.' : 'No one has joined from your link yet.');
+            h += '<div class="nxrf-status">' + E(rw) + '</div>';
+        }
+        h += '<small class="nxpl-fine">Your friend gets the normal 7-day free trial. Your $10 unlocks after their first payment. One $10 reward per account. Works on the yearly plan.' + (beta() ? ' NEXUS is free during the beta — friends who join now still count when paid plans start.' : '') + ' <a href="terms.html#plans" target="_blank" rel="noopener">Terms</a></small>';
+        if (first) h += '<button class="nxrf-later" onclick="NxRef.close()">Maybe later</button>';
+        return h;
+    }
+    var _first = false;
+    function render() { var b = $('nxrf-body'); if (b) b.innerHTML = body(_first); }
+    function close() { var m = $('nxrf-modal'); if (m) m.remove(); }
+    async function load() {
+        S.err = '';
+        if (!(await session())) { S.err = 'sign_in'; render(); return; }
+        try {
+            var r = await nexusSB.rpc('referral_my_info');
+            if (r.error) throw r.error;
+            if (r.data && r.data.error) S.err = r.data.error === 'sign_in' ? 'sign_in' : 'Couldn\'t load your invite link — try again in a moment.';
+            else S.info = r.data;
+        } catch (_) { S.err = 'Couldn\'t load your invite link — check your connection and try again.'; }
+        render();
+    }
+    function open(opts) {
+        _first = !!(opts && opts.first);
+        close();
+        var m = document.createElement('div'); m.id = 'nxrf-modal'; m.className = 'nxcr-modal';
+        m.innerHTML = '<div class="nxcr-dialog nxrf-dialog" role="dialog" aria-label="Invite a friend"><div class="nxcr-dhead"><div><h2><i class="ph ph-gift"></i> Invite a friend</h2><p>' + (_first ? 'Welcome! Want $10 off NEXUS Plus? Share NEXUS with a friend.' : 'Share NEXUS and save $10 on the yearly plan.') + '</p></div><button class="nxcr-x" aria-label="Close" onclick="NxRef.close()"><i class="ph ph-x"></i></button></div><div id="nxrf-body"></div></div>';
+        m.addEventListener('click', function (e) { if (e.target === m) close(); });
+        document.body.appendChild(m); render(); load();
+    }
+    async function copy() {
+        var inp = $('nxrf-link'); if (!inp) return;
+        try { await navigator.clipboard.writeText(inp.value); showToast('Invite link copied.', 'success', 2500); }
+        catch (_) { inp.select(); try { document.execCommand('copy'); showToast('Invite link copied.', 'success', 2500); } catch (__) { showToast('Select the link and copy it.', 'info', 3000); } }
+    }
+    async function share() {
+        if (!S.info) return;
+        var url = link(S.info.code), text = 'I study with NEXUS — an AI tutor for homework, notes and test prep. Try it free:';
+        if (navigator.share) { try { await navigator.share({ title: 'NEXUS', text: text, url: url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+        copy();
+    }
+    // 4. New users: offer the choice once, right after the welcome tour.
+    async function maybeOffer() {
+        if (ls.get(OFFER) !== 'due') return;
+        if (!(await session())) return;                  // try again once they're signed in
+        if ($('onboarding-overlay') && $('onboarding-overlay').style.display === 'flex') return;
+        ls.set(OFFER, 'shown');
+        open({ first: true });
+    }
+    var _end = window.endOnboarding;
+    if (typeof _end === 'function') window.endOnboarding = function () {
+        var r = _end.apply(this, arguments);
+        if (!ls.get(OFFER)) ls.set(OFFER, 'due');
+        setTimeout(maybeOffer, 1200);
+        return r;
+    };
+    capture();
+    document.addEventListener('DOMContentLoaded', function () {
+        setTimeout(function () {
+            claim(); maybeOffer();
+            try {
+                if (!nexusSB && typeof _initSupabase === 'function') _initSupabase();
+                if (nexusSB && nexusSB.auth && nexusSB.auth.onAuthStateChange) nexusSB.auth.onAuthStateChange(function (ev) {
+                    if (ev === 'SIGNED_IN' || ev === 'USER_UPDATED') setTimeout(function () { claim(); maybeOffer(); }, 800);
+                });
+            } catch (_) {}
+        }, 2500);
+    });
+    return { open: open, close: close, copy: copy, share: share, claim: claim, state: S };
+})();
+window.NxRef = NxRef;
 
 // ════════════════════════════════════════════════════════════════════════
 // v24.71 — NxSnap: ONE photo flow for all of NEXUS, built for phones first.

@@ -22,7 +22,7 @@
 //   PAID_MONTHLY_LIMIT        (optional, default 6000)  — paid accounts
 //   PAID_LAUNCH               (optional, default false) — turns on the FREE daily limits
 //   FREE_DAILY_LIMIT          (optional, default 30)    — AI calls per day, free accounts (Math Lab = 3 per problem)
-//   FREE_DAILY_VISION_LIMIT   (optional, default 5)     — picture calls per day, free accounts
+//   FREE_DAILY_VISION_LIMIT   (optional, default 3)     — picture calls per day, free accounts
 //   PER_MIN_LIMIT             (optional, default 24)
 //   IP_PER_MIN_LIMIT          (optional, default 150 — schools share one IP)
 //
@@ -56,7 +56,7 @@ const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 // this function's Secrets on launch day (no redeploy needed). Needs migration 0014.
 const PAID_LAUNCH = (Deno.env.get("PAID_LAUNCH") ?? "false").toLowerCase() === "true";
 const FREE_DAILY = parseInt(Deno.env.get("FREE_DAILY_LIMIT") ?? "30", 10);
-const FREE_DAILY_VISION = parseInt(Deno.env.get("FREE_DAILY_VISION_LIMIT") ?? "5", 10);
+const FREE_DAILY_VISION = parseInt(Deno.env.get("FREE_DAILY_VISION_LIMIT") ?? "3", 10);
 const ANON_MONTHLY = parseInt(Deno.env.get("ANON_MONTHLY_LIMIT") ?? "0", 10);
 const FREE_MONTHLY = parseInt(Deno.env.get("FREE_MONTHLY_LIMIT") ?? "1500", 10);
 const PAID_MONTHLY = parseInt(Deno.env.get("PAID_MONTHLY_LIMIT") ?? "6000", 10);
